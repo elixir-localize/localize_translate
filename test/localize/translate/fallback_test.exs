@@ -13,25 +13,27 @@ defmodule Localize.Translate.FallbackTest do
 
   describe "translate/3 when no translation exists" do
     test "falls back to the base value" do
-      comment = %Comment{comment: "English comment", transcriptions: %{}}
+      comment = struct!(Comment, comment: "English comment", transcriptions: %{})
 
       assert Translate.translate(comment, :comment, :es) == "English comment"
     end
 
     test "falls back when the translation is explicitly nil" do
-      comment = %Comment{
-        comment: "English comment",
-        transcriptions: %{"es" => %{"comment" => nil}}
-      }
+      comment =
+        struct!(Comment,
+          comment: "English comment",
+          transcriptions: %{"es" => %{"comment" => nil}}
+        )
 
       assert Translate.translate(comment, :comment, :es) == "English comment"
     end
 
     test "falls back when the locale is absent from the container" do
-      comment = %Comment{
-        comment: "English comment",
-        transcriptions: %{"fr" => %{"comment" => "Commentaire"}}
-      }
+      comment =
+        struct!(Comment,
+          comment: "English comment",
+          transcriptions: %{"fr" => %{"comment" => "Commentaire"}}
+        )
 
       assert Translate.translate(comment, :comment, :es) == "English comment"
     end
@@ -39,34 +41,37 @@ defmodule Localize.Translate.FallbackTest do
 
   describe "translate/3 with a fallback chain" do
     test "takes the first locale in the chain that has a translation" do
-      comment = %Comment{
-        comment: "English comment",
-        transcriptions: %{"fr" => %{"comment" => "Commentaire"}}
-      }
+      comment =
+        struct!(Comment,
+          comment: "English comment",
+          transcriptions: %{"fr" => %{"comment" => "Commentaire"}}
+        )
 
       assert Translate.translate(comment, :comment, [:es, :fr]) == "Commentaire"
     end
 
     test "a nil translation counts as missing and the chain moves on" do
-      comment = %Comment{
-        comment: "English comment",
-        transcriptions: %{"es" => %{"comment" => nil}, "fr" => %{"comment" => "Commentaire"}}
-      }
+      comment =
+        struct!(Comment,
+          comment: "English comment",
+          transcriptions: %{"es" => %{"comment" => nil}, "fr" => %{"comment" => "Commentaire"}}
+        )
 
       assert Translate.translate(comment, :comment, [:es, :fr]) == "Commentaire"
     end
 
     test "a nil base value at the default locale counts as missing too" do
-      comment = %Comment{
-        comment: nil,
-        transcriptions: %{"fr" => %{"comment" => "Commentaire"}}
-      }
+      comment =
+        struct!(Comment,
+          comment: nil,
+          transcriptions: %{"fr" => %{"comment" => "Commentaire"}}
+        )
 
       assert Translate.translate(comment, :comment, [:en, :fr]) == "Commentaire"
     end
 
     test "falls back to the base value when no locale in the chain matches" do
-      comment = %Comment{comment: "English comment", transcriptions: %{}}
+      comment = struct!(Comment, comment: "English comment", transcriptions: %{})
 
       assert Translate.translate(comment, :comment, [:es, :fr]) == "English comment"
     end
@@ -127,10 +132,11 @@ defmodule Localize.Translate.FallbackTest do
 
   describe "translate/2,3 with an invalid locale" do
     test "translate/3 falls back to the base value" do
-      comment = %Comment{
-        comment: "English comment",
-        transcriptions: %{"es" => %{"comment" => "Comentario"}}
-      }
+      comment =
+        struct!(Comment,
+          comment: "English comment",
+          transcriptions: %{"es" => %{"comment" => "Comentario"}}
+        )
 
       for locale <- [:xyzabc, "not a locale", "", :"", nil, 42, %{}, [nil]] do
         assert Translate.translate(comment, :comment, locale) == "English comment",
@@ -139,29 +145,32 @@ defmodule Localize.Translate.FallbackTest do
     end
 
     test "translate/3 reads the base value for a language CLDR has no data for" do
-      comment = %Comment{
-        comment: "English comment",
-        transcriptions: %{"und" => %{"comment" => "Root"}, "es" => %{"comment" => "Comentario"}}
-      }
+      comment =
+        struct!(Comment,
+          comment: "English comment",
+          transcriptions: %{"und" => %{"comment" => "Root"}, "es" => %{"comment" => "Comentario"}}
+        )
 
       assert Translate.translate(comment, :comment, "tlh") == "English comment"
       assert Translate.translate(comment, :comment, ["tlh", :es]) == "Comentario"
     end
 
     test "translate/3 skips an invalid locale in a chain" do
-      comment = %Comment{
-        comment: "English comment",
-        transcriptions: %{"es" => %{"comment" => "Comentario"}}
-      }
+      comment =
+        struct!(Comment,
+          comment: "English comment",
+          transcriptions: %{"es" => %{"comment" => "Comentario"}}
+        )
 
       assert Translate.translate(comment, :comment, [:xyzabc, nil, "es"]) == "Comentario"
     end
 
     test "translate/2 leaves the struct untranslated" do
-      comment = %Comment{
-        comment: "English comment",
-        transcriptions: %{"es" => %{"comment" => "Comentario"}}
-      }
+      comment =
+        struct!(Comment,
+          comment: "English comment",
+          transcriptions: %{"es" => %{"comment" => "Comentario"}}
+        )
 
       for locale <- ["not a locale", "", nil, 42] do
         assert Translate.translate(comment, locale).comment == "English comment",
@@ -172,10 +181,11 @@ defmodule Localize.Translate.FallbackTest do
 
   describe "translate!/3" do
     test "raises the locale error for an invalid locale" do
-      comment = %Comment{
-        comment: "English comment",
-        transcriptions: %{"es" => %{"comment" => "Comentario"}}
-      }
+      comment =
+        struct!(Comment,
+          comment: "English comment",
+          transcriptions: %{"es" => %{"comment" => "Comentario"}}
+        )
 
       for locale <- ["not a locale", nil, [:es, nil], "tlh", [:es, "tlh"]] do
         assert_raise Localize.InvalidLocaleError, fn ->
@@ -185,16 +195,17 @@ defmodule Localize.Translate.FallbackTest do
     end
 
     test "returns the translation when one exists" do
-      comment = %Comment{
-        comment: "English comment",
-        transcriptions: %{"es" => %{"comment" => "Comentario"}}
-      }
+      comment =
+        struct!(Comment,
+          comment: "English comment",
+          transcriptions: %{"es" => %{"comment" => "Comentario"}}
+        )
 
       assert Translate.translate!(comment, :comment, :es) == "Comentario"
     end
 
     test "raises rather than falling back when no translation exists" do
-      comment = %Comment{comment: "English comment", transcriptions: %{}}
+      comment = struct!(Comment, comment: "English comment", transcriptions: %{})
 
       assert_raise RuntimeError, ~r/translation doesn't exist/, fn ->
         Translate.translate!(comment, :comment, :es)
@@ -202,10 +213,11 @@ defmodule Localize.Translate.FallbackTest do
     end
 
     test "raises when the only translation is nil" do
-      comment = %Comment{
-        comment: "English comment",
-        transcriptions: %{"es" => %{"comment" => nil}}
-      }
+      comment =
+        struct!(Comment,
+          comment: "English comment",
+          transcriptions: %{"es" => %{"comment" => nil}}
+        )
 
       assert_raise RuntimeError, ~r/translation doesn't exist/, fn ->
         Translate.translate!(comment, :comment, :es)
@@ -213,7 +225,7 @@ defmodule Localize.Translate.FallbackTest do
     end
 
     test "raises naming every locale in the chain" do
-      comment = %Comment{comment: "English comment", transcriptions: %{}}
+      comment = struct!(Comment, comment: "English comment", transcriptions: %{})
 
       assert_raise RuntimeError, ~r/in locales/, fn ->
         Translate.translate!(comment, :comment, [:es, :fr])
@@ -247,16 +259,17 @@ defmodule Localize.Translate.FallbackTest do
 
   describe "translate/2 over a whole struct" do
     test "leaves a field untouched when it has no translation" do
-      comment = %Comment{
-        comment: "English comment",
-        transcriptions: %{"es" => %{"comment" => "Comentario"}}
-      }
+      comment =
+        struct!(Comment,
+          comment: "English comment",
+          transcriptions: %{"es" => %{"comment" => "Comentario"}}
+        )
 
       assert Translate.translate(comment, :es).comment == "Comentario"
     end
 
     test "leaves every field untouched when the locale has no translations" do
-      comment = %Comment{comment: "English comment", transcriptions: %{}}
+      comment = struct!(Comment, comment: "English comment", transcriptions: %{})
 
       assert Translate.translate(comment, :es).comment == "English comment"
     end
@@ -265,7 +278,7 @@ defmodule Localize.Translate.FallbackTest do
       article =
         :article
         |> build()
-        |> Map.put(:comments, %Ecto.Association.NotLoaded{})
+        |> Map.put(:comments, struct!(Ecto.Association.NotLoaded))
 
       translated = Translate.translate(article, :es)
 
@@ -275,22 +288,23 @@ defmodule Localize.Translate.FallbackTest do
 
   describe "when the base value is also nil" do
     test "translate/3 returns nil rather than raising" do
-      comment = %Comment{comment: nil, transcriptions: %{"es" => %{"comment" => nil}}}
+      comment = struct!(Comment, comment: nil, transcriptions: %{"es" => %{"comment" => nil}})
 
       assert Translate.translate(comment, :comment, :es) == nil
     end
 
     test "a nil result does not halt a fallback chain early" do
-      comment = %Comment{
-        comment: nil,
-        transcriptions: %{"es" => %{"comment" => nil}, "fr" => %{"comment" => "Commentaire"}}
-      }
+      comment =
+        struct!(Comment,
+          comment: nil,
+          transcriptions: %{"es" => %{"comment" => nil}, "fr" => %{"comment" => "Commentaire"}}
+        )
 
       assert Translate.translate(comment, :comment, [:es, :fr]) == "Commentaire"
     end
 
     test "translate/2 leaves a nil field as nil" do
-      comment = %Comment{comment: nil, transcriptions: %{"es" => %{"comment" => nil}}}
+      comment = struct!(Comment, comment: nil, transcriptions: %{"es" => %{"comment" => nil}})
 
       assert Translate.translate(comment, :es).comment == nil
     end

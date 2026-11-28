@@ -64,7 +64,7 @@ defmodule Localize.Translate.AssociationsTest do
   alias Localize.Translate.AssociationsTest.{Note, Resource, Unloaded}
 
   defp note(text, french) do
-    %Note{text: text, translations: %{"fr" => %{"text" => french}}}
+    struct!(Note, text: text, translations: %{"fr" => %{"text" => french}})
   end
 
   describe "__trans__(:associations)" do
@@ -85,7 +85,7 @@ defmodule Localize.Translate.AssociationsTest do
       article =
         build(:article)
         |> Map.put(:comments, [
-          %Comment{comment: "Hello", transcriptions: %{"fr" => %{"comment" => "Bonjour"}}}
+          struct!(Comment, comment: "Hello", transcriptions: %{"fr" => %{"comment" => "Bonjour"}})
         ])
 
       [comment] = Translate.translate(article, :fr).comments
@@ -98,15 +98,16 @@ defmodule Localize.Translate.AssociationsTest do
     end
 
     test "translates the related records a module names itself" do
-      resource = %Resource{
-        name: "Photo",
-        translations: %{"fr" => %{"name" => "Photographie"}},
-        notes: [note("One", "Un"), %Unloaded{field: :x}, %{"text" => "plain"}, nil],
-        primary_note: note("Main", "Principal"),
-        owner: %Unloaded{field: :owner},
-        metadata: %{"text" => "a plain map"},
-        missing_marker: nil
-      }
+      resource =
+        struct!(Resource,
+          name: "Photo",
+          translations: %{"fr" => %{"name" => "Photographie"}},
+          notes: [note("One", "Un"), struct!(Unloaded, field: :x), %{"text" => "plain"}, nil],
+          primary_note: note("Main", "Principal"),
+          owner: struct!(Unloaded, field: :owner),
+          metadata: %{"text" => "a plain map"},
+          missing_marker: nil
+        )
 
       translated = Translate.translate(resource, :"fr-CA")
 
@@ -116,15 +117,15 @@ defmodule Localize.Translate.AssociationsTest do
       assert [%Note{text: "Un"}, %Unloaded{field: :x}, %{"text" => "plain"}, nil] =
                translated.notes
 
-      assert translated.owner == %Unloaded{field: :owner}
+      assert translated.owner == struct!(Unloaded, field: :owner)
       assert translated.metadata == %{"text" => "a plain map"}
       assert is_nil(translated.missing_marker)
       refute Map.has_key?(translated, :not_a_struct_field)
     end
 
     test "translates related records recursively" do
-      inner = %Resource{name: "Inner", translations: %{"fr" => %{"name" => "Intérieur"}}}
-      outer = %Resource{name: "Outer", notes: [], owner: inner}
+      inner = struct!(Resource, name: "Inner", translations: %{"fr" => %{"name" => "Intérieur"}})
+      outer = struct!(Resource, name: "Outer", notes: [], owner: inner)
 
       assert Translate.translate(outer, :fr).owner.name == "Intérieur"
     end

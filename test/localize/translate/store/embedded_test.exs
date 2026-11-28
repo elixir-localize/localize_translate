@@ -38,7 +38,7 @@ defmodule Localize.Translate.Store.EmbeddedTest do
     end
 
     test "returns :error when the container itself is nil" do
-      article = %Article{title: "Title", translations: nil}
+      article = struct!(Article, title: "Title", translations: nil)
 
       assert Embedded.fetch_translation(article, :es, :title, []) == :error
     end
@@ -46,29 +46,30 @@ defmodule Localize.Translate.Store.EmbeddedTest do
 
   describe "fetch_translation/4 with a map container" do
     test "reads string-keyed locales and fields, as a jsonb column loads them" do
-      article = %Article{
-        title: "Title",
-        translations: %{"es" => %{"title" => "Título", "body" => "Cuerpo"}}
-      }
+      article =
+        struct!(Article,
+          title: "Title",
+          translations: %{"es" => %{"title" => "Título", "body" => "Cuerpo"}}
+        )
 
       assert Embedded.fetch_translation(article, :es, :title, []) == {:ok, "Título"}
       assert Embedded.fetch_translation(article, "es", :body, []) == {:ok, "Cuerpo"}
     end
 
     test "returns :error for a field the locale does not carry" do
-      article = %Article{translations: %{"es" => %{"title" => "Título"}}}
+      article = struct!(Article, translations: %{"es" => %{"title" => "Título"}})
 
       assert Embedded.fetch_translation(article, :es, :body, []) == :error
     end
 
     test "returns :error for a locale the container does not carry" do
-      article = %Article{translations: %{"es" => %{"title" => "Título"}}}
+      article = struct!(Article, translations: %{"es" => %{"title" => "Título"}})
 
       assert Embedded.fetch_translation(article, :fr, :title, []) == :error
     end
 
     test "reads atom-keyed locales and fields, as a map cast from params holds them" do
-      article = %Article{title: "Title", translations: %{es: %{title: "Título"}}}
+      article = struct!(Article, title: "Title", translations: %{es: %{title: "Título"}})
 
       assert Embedded.fetch_translation(article, :es, :title, []) == {:ok, "Título"}
       assert Embedded.fetch_translation(article, "es", "title", []) == {:ok, "Título"}
@@ -78,7 +79,7 @@ defmodule Localize.Translate.Store.EmbeddedTest do
 
   describe "put_translation/5" do
     test "adds a translation to a locale that already has one" do
-      article = %Article{translations: %{"es" => %{"title" => "Título"}}}
+      article = struct!(Article, translations: %{"es" => %{"title" => "Título"}})
 
       assert {:ok, updated} = Embedded.put_translation(article, :es, :body, "Cuerpo", [])
       assert Embedded.fetch_translation(updated, :es, :body, []) == {:ok, "Cuerpo"}
@@ -86,7 +87,7 @@ defmodule Localize.Translate.Store.EmbeddedTest do
     end
 
     test "adds a locale that the container does not yet carry" do
-      article = %Article{translations: %{"es" => %{"title" => "Título"}}}
+      article = struct!(Article, translations: %{"es" => %{"title" => "Título"}})
 
       assert {:ok, updated} = Embedded.put_translation(article, :fr, :title, "Titre", [])
       assert Embedded.fetch_translation(updated, :fr, :title, []) == {:ok, "Titre"}
@@ -94,21 +95,21 @@ defmodule Localize.Translate.Store.EmbeddedTest do
     end
 
     test "creates the container when it is nil" do
-      article = %Article{translations: nil}
+      article = struct!(Article, translations: nil)
 
       assert {:ok, updated} = Embedded.put_translation(article, :es, :title, "Título", [])
       assert Embedded.fetch_translation(updated, :es, :title, []) == {:ok, "Título"}
     end
 
     test "overwrites an existing value" do
-      article = %Article{translations: %{"es" => %{"title" => "Antiguo"}}}
+      article = struct!(Article, translations: %{"es" => %{"title" => "Antiguo"}})
 
       assert {:ok, updated} = Embedded.put_translation(article, :es, :title, "Nuevo", [])
       assert Embedded.fetch_translation(updated, :es, :title, []) == {:ok, "Nuevo"}
     end
 
     test "a written translation is readable through translate/3" do
-      article = %Article{title: "English title", translations: %{}}
+      article = struct!(Article, title: "English title", translations: %{})
       {:ok, updated} = Embedded.put_translation(article, :es, :title, "Título", [])
 
       assert Localize.Translate.translate(updated, :title, :es) == "Título"
@@ -118,7 +119,7 @@ defmodule Localize.Translate.Store.EmbeddedTest do
       {:ok, tag} = Localize.LanguageTag.new("es-ES")
 
       for locale <- ["es_ES", "ES", :es, tag] do
-        article = %Article{title: "English title", translations: %{}}
+        article = struct!(Article, title: "English title", translations: %{})
 
         assert {:ok, updated} = Embedded.put_translation(article, locale, :title, "Título")
         assert updated.translations == %{"es" => %{"title" => "Título"}}, inspect(locale)
@@ -142,31 +143,32 @@ defmodule Localize.Translate.Store.EmbeddedTest do
     end
 
     test "lists the locales of a map container as atoms" do
-      article = %Article{translations: %{"es" => %{}, "fr" => %{}}}
+      article = struct!(Article, translations: %{"es" => %{}, "fr" => %{}})
 
       assert Enum.sort(Embedded.locales(article, [])) == [:es, :fr]
     end
 
     test "lists atom keys of a map container, once each" do
-      article = %Article{translations: %{"es" => %{}, es: %{}, "fr-CA": %{}}}
+      article = struct!(Article, translations: %{"es" => %{}, es: %{}, "fr-CA": %{}})
 
       assert Enum.sort(Embedded.locales(article, [])) == [:es, :"fr-CA"]
     end
 
     test "leaves out keys that are not a CLDR locale id, which no read finds" do
-      article = %Article{
-        translations: %{"es_ES" => %{}, "FR" => %{}, "pt-br" => %{}, "de" => %{}}
-      }
+      article =
+        struct!(Article,
+          translations: %{"es_ES" => %{}, "FR" => %{}, "pt-br" => %{}, "de" => %{}}
+        )
 
       assert Embedded.locales(article, []) == [:de]
     end
 
     test "returns an empty list when the container is nil" do
-      assert Embedded.locales(%Article{translations: nil}, []) == []
+      assert Embedded.locales(struct!(Article, translations: nil), []) == []
     end
 
     test "returns an empty list when the container is empty" do
-      assert Embedded.locales(%Article{translations: %{}}, []) == []
+      assert Embedded.locales(struct!(Article, translations: %{}), []) == []
     end
   end
 
@@ -180,7 +182,7 @@ defmodule Localize.Translate.Store.EmbeddedTest do
             %{"es" => [1]},
             %{"es" => 42}
           ] do
-        article = %Article{title: "Title", translations: translations}
+        article = struct!(Article, title: "Title", translations: translations)
 
         assert Embedded.fetch_translation(article, :es, :title, []) == :error,
                inspect(translations)
@@ -188,7 +190,7 @@ defmodule Localize.Translate.Store.EmbeddedTest do
     end
 
     test "fetch_translation/4 is a miss for a locale or field that is not a name" do
-      article = %Article{translations: %{"es" => %{"title" => "Título"}}}
+      article = struct!(Article, translations: %{"es" => %{"title" => "Título"}})
 
       for {locale, field} <- [{42, :title}, {:es, 42}, {:es, nil}, {%{}, :title}] do
         assert Embedded.fetch_translation(article, locale, field, []) == :error,
@@ -198,7 +200,7 @@ defmodule Localize.Translate.Store.EmbeddedTest do
 
     test "translate/3 falls back to the base value instead of raising" do
       for translations <- ["garbage", %{"es" => "a string"}, %{"es" => %{"title" => nil}}] do
-        article = %Article{title: "Title", translations: translations}
+        article = struct!(Article, title: "Title", translations: translations)
 
         assert Localize.Translate.translate(article, :title, :es) == "Title",
                inspect(translations)
@@ -207,25 +209,26 @@ defmodule Localize.Translate.Store.EmbeddedTest do
 
     test "locales/2 is empty for a container that is not a map" do
       for translations <- ["garbage", 42, [1]] do
-        assert Embedded.locales(%Article{translations: translations}, []) == [],
+        assert Embedded.locales(struct!(Article, translations: translations), []) == [],
                inspect(translations)
       end
     end
 
     test "locales/2 leaves out keys that are not known locale names" do
-      article = %Article{translations: %{"es" => %{}, "definitely-not-an-atom-zz9" => %{}}}
+      article =
+        struct!(Article, translations: %{"es" => %{}, "definitely-not-an-atom-zz9" => %{}})
 
       assert Embedded.locales(article, []) == [:es]
     end
 
     test "put_translation/5 returns an error for a container that is not a map" do
-      article = %Article{translations: "garbage"}
+      article = struct!(Article, translations: "garbage")
 
       assert {:error, %ArgumentError{}} = Embedded.put_translation(article, :es, :title, "T")
     end
 
     test "put_translation/5 returns an error for a locale entry that is not a map" do
-      article = %Article{translations: %{"es" => "a string"}}
+      article = struct!(Article, translations: %{"es" => "a string"})
 
       assert {:error, %ArgumentError{}} = Embedded.put_translation(article, :es, :title, "T")
     end
@@ -248,7 +251,7 @@ defmodule Localize.Translate.Store.EmbeddedTest do
     end
 
     test "put_translation/5 refuses a nil or empty locale or field on a map container" do
-      article = %Article{translations: %{}}
+      article = struct!(Article, translations: %{})
 
       for locale <- [nil, "", :"", 42, "tlh"] do
         assert {:error, %Localize.InvalidLocaleError{}} =
@@ -263,7 +266,7 @@ defmodule Localize.Translate.Store.EmbeddedTest do
     end
 
     test "put_translation/5 fills a locale whose entry is nil" do
-      article = %Article{translations: %{"es" => nil}}
+      article = struct!(Article, translations: %{"es" => nil})
 
       assert {:ok, updated} = Embedded.put_translation(article, :es, :title, "Título")
       assert Embedded.fetch_translation(updated, :es, :title, []) == {:ok, "Título"}
@@ -290,7 +293,7 @@ defmodule Localize.Translate.Store.EmbeddedTest do
     end
 
     test "options may be omitted on put_translation/4" do
-      article = %Article{translations: %{}}
+      article = struct!(Article, translations: %{})
 
       assert {:ok, _updated} = Embedded.put_translation(article, :es, :title, "Título")
     end
@@ -302,7 +305,7 @@ defmodule Localize.Translate.Store.EmbeddedTest do
     end
 
     test "a nil locale is a miss against a map container too" do
-      article = %Article{translations: %{"es" => %{"title" => "Título"}}}
+      article = struct!(Article, translations: %{"es" => %{"title" => "Título"}})
 
       assert Embedded.fetch_translation(article, nil, :title, []) == :error
     end

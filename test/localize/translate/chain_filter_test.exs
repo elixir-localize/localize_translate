@@ -51,11 +51,11 @@ defmodule Localize.Translate.ChainFilterTest do
   alias Localize.Translate.QueryBuilder
 
   defp note do
-    %Note{
+    struct!(Note,
       name: "Photo",
       translations: %{"es" => %{"name" => "Foto"}, "de" => %{"name" => "Bild"}},
-      tags: [%Tag{name: "Landscape", translations: %{"de" => %{"name" => "Landschaft"}}}]
-    }
+      tags: [struct!(Tag, name: "Landscape", translations: %{"de" => %{"name" => "Landschaft"}})]
+    )
   end
 
   describe "locale_chain/2 with :default_locale" do
@@ -107,10 +107,15 @@ defmodule Localize.Translate.ChainFilterTest do
   describe "QueryBuilder.translated/4 agrees with translate/3" do
     test "for an unlisted default locale and an unlisted stored locale" do
       comment =
-        Repo.insert!(%SpanishComment{
-          comment: "English",
-          transcriptions: %{"es" => %{"comment" => "Español"}, "de" => %{"comment" => "Deutsch"}}
-        })
+        Repo.insert!(
+          struct!(SpanishComment,
+            comment: "English",
+            transcriptions: %{
+              "es" => %{"comment" => "Español"},
+              "de" => %{"comment" => "Deutsch"}
+            }
+          )
+        )
 
       id = comment.id
 

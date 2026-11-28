@@ -46,7 +46,7 @@ defmodule Localize.Translate.ReflectionTest do
     end
 
     test "makes the module translatable" do
-      note = %Note{text: "Hello", translations: %{"fr" => %{"text" => "Bonjour"}}}
+      note = struct!(Note, text: "Hello", translations: %{"fr" => %{"text" => "Bonjour"}})
 
       assert Translate.translatable?(Note, :text)
       assert Translate.translate(note, :text, :fr) == "Bonjour"
@@ -63,11 +63,12 @@ defmodule Localize.Translate.ReflectionTest do
     end
 
     test "translates the related records it names, with a function default" do
-      page = %Page{
-        title: "Bonjour",
-        texts: %{"en" => %{"title" => "Hello"}},
-        notes: [%Note{text: "Note", translations: %{"en" => %{"text" => "A note"}}}]
-      }
+      page =
+        struct!(Page,
+          title: "Bonjour",
+          texts: %{"en" => %{"title" => "Hello"}},
+          notes: [struct!(Note, text: "Note", translations: %{"en" => %{"text" => "A note"}})]
+        )
 
       assert Translate.default_locale(page) == :fr
       assert Translate.translate(page, :title, :fr) == "Bonjour"

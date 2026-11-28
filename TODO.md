@@ -2,7 +2,13 @@
 
 Work planned for `localize_translate`; shipped changes are in the [CHANGELOG](CHANGELOG.md).
 
+## Blocked
+
+* [ ] **Move to localize 1.12's `resolved_locale_id`** — `cldr_locale_id` is renamed `matched_locale_id` and `LanguageTag.new/1` now sets only `resolved_locale_id`, so `Locale.normalise/1`'s `%LanguageTag{cldr_locale_id: …}` patterns stop compiling. Read `resolved_locale_id` there (a tag's own value is then never negotiated, so the re-resolution from `canonical_locale_id` can go), and update the moduledoc, guide and the four tests that name the field. Nothing reads requested subtags, so `LanguageTag.requested_subtags/1` has no use here. Blocked on localize ~> 1.12.
+
 ## Done
+
+* [x] **No struct literals (rule 15)** — 135 test literals, three doctests and the guide examples build with `struct!/2`, and the negotiated-tag test takes its tag from `Localize.validate_locale/1` rather than updating a `LanguageTag`. 2026-11-29, unreleased (0.6.0).
 
 * [x] **Store translations under CLDR locale ids only** — `put_translation/5` writes the CLDR id, `validate_translations/1` refuses other key forms, `SiblingResource` resolves row locales, and atom-keyed map containers are read. 2026-11-28, unreleased (0.6.0).
 

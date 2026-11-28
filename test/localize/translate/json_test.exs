@@ -33,7 +33,9 @@ defmodule Localize.Translate.JSONTest do
     end
 
     test "encodes a struct by dropping __struct__" do
-      encoded = JSON.encode!(%Article.Translations.Fields{title: "Título", body: "Cuerpo"})
+      encoded =
+        JSON.encode!(struct!(Article.Translations.Fields, title: "Título", body: "Cuerpo"))
+
       decoded = JSON.decode!(encoded)
 
       assert decoded["title"] == "Título"
@@ -42,7 +44,7 @@ defmodule Localize.Translate.JSONTest do
     end
 
     test "encodes a struct nested inside a map" do
-      encoded = JSON.encode!(%{"es" => %Article.Translations.Fields{title: "Título"}})
+      encoded = JSON.encode!(%{"es" => struct!(Article.Translations.Fields, title: "Título")})
 
       assert JSON.decode!(encoded)["es"]["title"] == "Título"
     end

@@ -71,18 +71,20 @@ defmodule Localize.Translate.DefaultLocaleTest do
   }
 
   defp french_page do
-    %Page{
+    struct!(Page,
       title: "Bonjour",
       site_locale: :fr,
       translations: %{"en" => %{"title" => "Hello"}, "es" => %{"title" => "Hola"}}
-    }
+    )
   end
 
   defp insert_french_comment do
-    Repo.insert!(%Comment{
-      comment: "Bonjour",
-      transcriptions: %{"en" => %{"comment" => "Hello"}, "es" => %{"comment" => "Hola"}}
-    })
+    Repo.insert!(
+      struct!(Comment,
+        comment: "Bonjour",
+        transcriptions: %{"en" => %{"comment" => "Hello"}, "es" => %{"comment" => "Hola"}}
+      )
+    )
   end
 
   defp select_one(query, id) do
@@ -94,12 +96,12 @@ defmodule Localize.Translate.DefaultLocaleTest do
   describe "default_locale/1" do
     test "returns a locale given as an atom or a string as a CLDR locale id" do
       assert Translate.default_locale(Comment) == :en
-      assert Translate.default_locale(%Comment{}) == :en
+      assert Translate.default_locale(struct!(Comment)) == :en
     end
 
     test "calls a function default with the struct" do
       assert Translate.default_locale(french_page()) == :fr
-      assert Translate.default_locale(%Page{site_locale: "es-MX"}) == :"es-MX"
+      assert Translate.default_locale(struct!(Page, site_locale: "es-MX")) == :"es-MX"
     end
 
     test "calls a function default with nil for a module" do
@@ -108,14 +110,14 @@ defmodule Localize.Translate.DefaultLocaleTest do
     end
 
     test "is nil for a struct or module that does not use Localize.Translate" do
-      for value <- [%URI{}, URI, :not_a_loaded_module, nil, "Comment", 42, %{}] do
+      for value <- [struct!(URI), URI, :not_a_loaded_module, nil, "Comment", 42, %{}] do
         assert is_nil(Translate.default_locale(value)), inspect(value)
       end
     end
 
     test "is nil when the function returns nil or a value that is not a locale" do
       for value <- [nil, "not a locale", "", 42, %{}] do
-        assert is_nil(Translate.default_locale(%Page{site_locale: value})), inspect(value)
+        assert is_nil(Translate.default_locale(struct!(Page, site_locale: value))), inspect(value)
       end
     end
 

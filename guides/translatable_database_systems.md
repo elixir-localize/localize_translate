@@ -324,7 +324,7 @@ from a in Article,
   where: not is_nil(translated(Article, a.title, [:fr, :en]))
 ```
 
-The `_as` wrapper turns the fragment into `... AS "title"`, which Ecto then loads into `%Article{title: ...}` without further conversion. Useful for listing pages where the rest of the row stays in the database default.
+The `_as` wrapper turns the fragment into `... AS "title"`, which Ecto then loads into each `Article`'s `title` field without further conversion. Useful for listing pages where the rest of the row stays in the database default.
 
 ## Step 7 — Choosing what to translate
 
@@ -433,7 +433,7 @@ Three properties are worth dedicated tests:
 
 ```elixir
 test "missing locale falls back to base value" do
-  article = insert!(%Article{title: "Hello", translations: %{}})
+  article = insert!(struct!(Article, title: "Hello"))
   assert Localize.Translate.translate(article, :title, :de) == "Hello"
 end
 ```
@@ -442,8 +442,9 @@ end
 
 ```elixir
 test "fallback chain finds the first available locale" do
-  insert!(%Article{translations: %Article.Translations{es: %{title: "Hola"}}})
-  insert!(%Article{translations: %{}})
+  spanish = struct!(Article.Translations.Fields, title: "Hola")
+  insert!(struct!(Article, translations: struct!(Article.Translations, es: spanish)))
+  insert!(struct!(Article))
 
   query = from a in Article, where: not is_nil(translated(Article, a, [:de, :es]))
   assert Repo.aggregate(query, :count) == 1
@@ -454,9 +455,8 @@ end
 
 ```elixir
 test "embedded translations round-trip" do
-  article = insert!(%Article{translations: %Article.Translations{
-    es: %Article.Translations.Fields{title: "Hola", body: "Mundo"}
-  }})
+  spanish = struct!(Article.Translations.Fields, title: "Hola", body: "Mundo")
+  article = insert!(struct!(Article, translations: struct!(Article.Translations, es: spanish)))
 
   reloaded = Repo.get!(Article, article.id)
   assert reloaded.translations.es.title == "Hola"

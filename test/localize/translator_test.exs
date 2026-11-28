@@ -58,11 +58,12 @@ defmodule Localize.TranslatorTest do
       # :es is configured at the schema level, but its embedded Fields struct is
       # absent (nil). Translating the whole struct should fall back to the
       # default values rather than overwriting them with nil. Closes #10.
-      article = %Localize.Translate.Article{
-        title: "default title",
-        body: "default body",
-        translations: %Localize.Translate.Article.Translations{}
-      }
+      article =
+        struct!(Localize.Translate.Article,
+          title: "default title",
+          body: "default body",
+          translations: struct!(Localize.Translate.Article.Translations)
+        )
 
       es_article = translate(article, :es)
 

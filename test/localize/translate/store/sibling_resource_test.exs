@@ -21,16 +21,20 @@ defmodule Localize.Translate.Store.SiblingResourceTest do
   alias Localize.Translate.Store.SiblingResource
 
   setup do
-    page = Repo.insert!(%Page{title: "English title", body: "English body"})
+    page = Repo.insert!(struct!(Page, title: "English title", body: "English body"))
 
-    Repo.insert!(%PageTranslation{
-      page_id: page.id,
-      locale: "es",
-      title: "Título",
-      body: "Cuerpo"
-    })
+    Repo.insert!(
+      struct!(PageTranslation,
+        page_id: page.id,
+        locale: "es",
+        title: "Título",
+        body: "Cuerpo"
+      )
+    )
 
-    Repo.insert!(%PageTranslation{page_id: page.id, locale: "fr", title: "Titre", body: nil})
+    Repo.insert!(
+      struct!(PageTranslation, page_id: page.id, locale: "fr", title: "Titre", body: nil)
+    )
 
     [page: page]
   end
@@ -50,7 +54,8 @@ defmodule Localize.Translate.Store.SiblingResourceTest do
     end
 
     test "presents an empty container for an unpersisted subject" do
-      {:ok, loaded} = SiblingResource.load_translations(%Page{title: "New"}, store_options())
+      {:ok, loaded} =
+        SiblingResource.load_translations(struct!(Page, title: "New"), store_options())
 
       assert loaded.translations == %{}
     end
@@ -98,7 +103,7 @@ defmodule Localize.Translate.Store.SiblingResourceTest do
     end
 
     test "falls back to the base value for a locale with no row" do
-      page = Repo.insert!(%Page{title: "Only English"})
+      page = Repo.insert!(struct!(Page, title: "Only English"))
 
       assert Translate.translate(page, :title, :es) == "Only English"
     end
@@ -143,9 +148,9 @@ defmodule Localize.Translate.Store.SiblingResourceTest do
 
   describe "rows stored under a locale that is not a CLDR locale id" do
     test "are read under the CLDR locale id they resolve to" do
-      page = Repo.insert!(%Page{title: "English title", body: "English body"})
-      Repo.insert!(%PageTranslation{page_id: page.id, locale: "es_ES", title: "Título"})
-      Repo.insert!(%PageTranslation{page_id: page.id, locale: "FR", title: "Titre"})
+      page = Repo.insert!(struct!(Page, title: "English title", body: "English body"))
+      Repo.insert!(struct!(PageTranslation, page_id: page.id, locale: "es_ES", title: "Título"))
+      Repo.insert!(struct!(PageTranslation, page_id: page.id, locale: "FR", title: "Titre"))
 
       assert Translate.translate(page, :title, "es-MX") == "Título"
       assert Translate.translate(page, :title, :fr) == "Titre"
@@ -155,15 +160,20 @@ defmodule Localize.Translate.Store.SiblingResourceTest do
     end
 
     test "give way to the row stored under the locale id itself", %{page: page} do
-      Repo.insert!(%PageTranslation{page_id: page.id, locale: "es_ES", title: "Otro título"})
-      Repo.insert!(%PageTranslation{page_id: page.id, locale: "ES", title: "Tercer título"})
+      Repo.insert!(
+        struct!(PageTranslation, page_id: page.id, locale: "es_ES", title: "Otro título")
+      )
+
+      Repo.insert!(
+        struct!(PageTranslation, page_id: page.id, locale: "ES", title: "Tercer título")
+      )
 
       assert Translate.translate(page, :title, :es) == "Título"
     end
 
     test "are left out when the locale is not valid", %{page: page} do
-      Repo.insert!(%PageTranslation{page_id: page.id, locale: "not a locale", title: "x"})
-      Repo.insert!(%PageTranslation{page_id: page.id, locale: "", title: "y"})
+      Repo.insert!(struct!(PageTranslation, page_id: page.id, locale: "not a locale", title: "x"))
+      Repo.insert!(struct!(PageTranslation, page_id: page.id, locale: "", title: "y"))
 
       {:ok, loaded} = SiblingResource.load_translations(page, store_options())
       assert Enum.sort(SiblingResource.locales(loaded, [])) == [:es, :fr]

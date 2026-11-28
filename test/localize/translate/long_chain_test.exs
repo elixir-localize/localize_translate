@@ -21,10 +21,15 @@ defmodule Localize.Translate.LongChainTest do
 
   setup do
     comment =
-      Repo.insert!(%AnyLocaleComment{
-        comment: "English",
-        transcriptions: %{"pt" => %{"comment" => "Português"}, "fr" => %{"comment" => "Français"}}
-      })
+      Repo.insert!(
+        struct!(AnyLocaleComment,
+          comment: "English",
+          transcriptions: %{
+            "pt" => %{"comment" => "Português"},
+            "fr" => %{"comment" => "Français"}
+          }
+        )
+      )
 
     [comment: comment]
   end

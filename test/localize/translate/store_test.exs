@@ -63,7 +63,7 @@ defmodule Localize.Translate.StoreTest do
 
     @impl true
     def fetch_translation(_subject, :fr, _field, _options) do
-      {:error, %Unreachable{}}
+      {:error, struct!(Unreachable)}
     end
 
     def fetch_translation(_subject, :es, :title, _options) do
@@ -100,7 +100,7 @@ defmodule Localize.Translate.StoreTest do
   end
 
   defp note do
-    %ServiceNote{title: "Title"}
+    struct!(ServiceNote, title: "Title")
   end
 
   describe "a store that returns {:error, exception}" do

@@ -17,65 +17,74 @@ defmodule Localize.Translate.Factory do
   end
 
   def build(:article) do
-    %Article{
+    struct!(Article,
       title: unique_string("Article title in English"),
       body: unique_string("Article body in English"),
       comments: [build(:comment), build(:comment)],
-      translations: %Article.Translations{
-        es: %Article.Translations.Fields{
-          title: unique_string("Article title in Spanish"),
-          body: unique_string("Article body in Spanish")
-        },
-        fr: %Article.Translations.Fields{
-          title: unique_string("Article title in French"),
-          body: unique_string("Article body in French")
-        }
-      }
-    }
+      translations:
+        struct!(Article.Translations,
+          es:
+            struct!(Article.Translations.Fields,
+              title: unique_string("Article title in Spanish"),
+              body: unique_string("Article body in Spanish")
+            ),
+          fr:
+            struct!(Article.Translations.Fields,
+              title: unique_string("Article title in French"),
+              body: unique_string("Article body in French")
+            )
+        )
+    )
   end
 
   def build(:book) do
-    %Book{
+    struct!(Book,
       title: unique_string("Book title in English"),
       body: unique_string("Book body in English"),
-      translations: %Book.Translations{
-        es: %Book.Translations.Fields{
-          title: unique_string("Book title in Spanish"),
-          body: unique_string("Book body in Spanish")
-        },
-        fr: %Book.Translations.Fields{
-          title: unique_string("Book title in French"),
-          body: unique_string("Book body in French")
-        }
-      }
-    }
+      translations:
+        struct!(Book.Translations,
+          es:
+            struct!(Book.Translations.Fields,
+              title: unique_string("Book title in Spanish"),
+              body: unique_string("Book body in Spanish")
+            ),
+          fr:
+            struct!(Book.Translations.Fields,
+              title: unique_string("Book title in French"),
+              body: unique_string("Book body in French")
+            )
+        )
+    )
   end
 
   def build(:brochure) do
-    %Brochure{
+    struct!(Brochure,
       title: unique_string("Brochure title in English"),
       body: unique_string("Brochure body in English"),
-      translations: %Brochure.Translations{
-        ja: %Brochure.Translations.Fields{
-          title: unique_string("Brochure title in Japanese"),
-          body: unique_string("Brochure body in Japanese")
-        },
-        "fr-CA": %Brochure.Translations.Fields{
-          title: unique_string("Brochure title in French"),
-          body: unique_string("Brochure body in French")
-        }
-      }
-    }
+      translations:
+        struct!(Brochure.Translations,
+          ja:
+            struct!(Brochure.Translations.Fields,
+              title: unique_string("Brochure title in Japanese"),
+              body: unique_string("Brochure body in Japanese")
+            ),
+          "fr-CA":
+            struct!(Brochure.Translations.Fields,
+              title: unique_string("Brochure title in French"),
+              body: unique_string("Brochure body in French")
+            )
+        )
+    )
   end
 
   def build(:comment) do
-    %Comment{
+    struct!(Comment,
       comment: unique_string("Comment in English"),
       transcriptions: %{
         "es" => %{"comment" => unique_string("Comment in Spanish")},
         "fr" => %{"comment" => unique_string("Comment in French")}
       }
-    }
+    )
   end
 
   # Adds a random suffix to the given string to make it unique.

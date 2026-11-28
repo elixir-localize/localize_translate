@@ -212,7 +212,7 @@ defmodule Localize.Translate.OptionsTest do
     end
 
     test "is true for a declared field, given a struct" do
-      assert Translate.translatable?(%Article{}, :title)
+      assert Translate.translatable?(struct!(Article), :title)
     end
 
     test "accepts the field as a string" do
@@ -226,7 +226,7 @@ defmodule Localize.Translate.OptionsTest do
 
     test "is false for a module that does not use Localize.Translate" do
       refute Translate.translatable?(URI, :host)
-      refute Translate.translatable?(%URI{}, "host")
+      refute Translate.translatable?(struct!(URI), "host")
       refute Translate.translatable?(:not_a_loaded_module, :title)
     end
 

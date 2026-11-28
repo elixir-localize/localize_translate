@@ -54,9 +54,9 @@ defmodule Localize.Translate do
     (with a field name) default the locale from `Localize.get_locale/0` and walk its
     parents.
 
-  Mixed `:locales` lists like `[:en, %Localize.LanguageTag{cldr_locale_id: :fr}]` are
-  supported. After validation each entry is reduced to an atom, deduplicated, and
-  sorted.
+  Mixed `:locales` lists, such as `[:en, "fr-CA"]` together with a tag from
+  `Localize.validate_locale/1`, are supported. After validation each entry is reduced
+  to an atom, deduplicated, and sorted.
 
   When used, `Localize.Translate` accepts the following options:
 
@@ -710,7 +710,7 @@ defmodule Localize.Translate do
       iex> Localize.Translate.translatable?(Article, "title")
       true
 
-      iex> article = %Article{}
+      iex> article = struct!(Article)
       iex> Localize.Translate.translatable?(article, :not_existing)
       false
 
@@ -767,10 +767,11 @@ defmodule Localize.Translate do
 
   ### Examples
 
-      iex> comment = %Localize.Translate.Comment{
-      ...>   comment: "Hello",
-      ...>   transcriptions: %{"fr" => %{"comment" => "Bonjour"}}
-      ...> }
+      iex> comment =
+      ...>   struct!(Localize.Translate.Comment,
+      ...>     comment: "Hello",
+      ...>     transcriptions: %{"fr" => %{"comment" => "Bonjour"}}
+      ...>   )
       iex> Localize.put_locale(:fr)
       iex> Localize.Translate.translate(comment).comment
       "Bonjour"
@@ -1040,7 +1041,7 @@ defmodule Localize.Translate do
 
   ### Examples
 
-      iex> Localize.Translate.default_locale(%Localize.Translate.Comment{})
+      iex> Localize.Translate.default_locale(struct!(Localize.Translate.Comment))
       :en
 
       iex> Localize.Translate.default_locale(Localize.Translate.Comment)

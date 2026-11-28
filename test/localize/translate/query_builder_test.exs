@@ -559,10 +559,12 @@ defmodule Localize.Translate.QueryBuilderTest do
 
     test "a nil field moves on to the next locale" do
       %{id: id} =
-        Repo.insert!(%Comment{
-          comment: "English",
-          transcriptions: %{"es" => %{"comment" => nil}, "fr" => %{"comment" => "French"}}
-        })
+        Repo.insert!(
+          struct!(Comment,
+            comment: "English",
+            transcriptions: %{"es" => %{"comment" => nil}, "fr" => %{"comment" => "French"}}
+          )
+        )
 
       locales = [:es, :fr]
 
@@ -585,10 +587,12 @@ defmodule Localize.Translate.QueryBuilderTest do
 
     test "a nil base value at the default locale moves on, as translate/3 does" do
       comment =
-        Repo.insert!(%Comment{
-          comment: nil,
-          transcriptions: %{"fr" => %{"comment" => "French"}}
-        })
+        Repo.insert!(
+          struct!(Comment,
+            comment: nil,
+            transcriptions: %{"fr" => %{"comment" => "French"}}
+          )
+        )
 
       id = comment.id
       locales = [:en, :fr]
@@ -612,7 +616,7 @@ defmodule Localize.Translate.QueryBuilderTest do
     end
 
     test "a field with no value in any locale is nil" do
-      %{id: id} = Repo.insert!(%Comment{comment: nil, transcriptions: %{}})
+      %{id: id} = Repo.insert!(struct!(Comment, comment: nil, transcriptions: %{}))
       locales = [:en, :fr]
 
       assert Repo.one(

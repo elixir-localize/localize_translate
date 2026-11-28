@@ -20,19 +20,21 @@ defmodule Localize.Translate.FieldsModuleTest do
   @translated_at ~U[2026-11-23 10:00:00Z]
 
   defp flyer do
-    %Flyer{
+    struct!(Flyer,
       title: "English title",
       body: "English body",
-      translations: %Flyer.Translations{
-        es: %FlyerTranslationFields{
-          title: "Título",
-          body: "Cuerpo",
-          translated_by: "Ana",
-          machine_translated: true,
-          translated_at: @translated_at
-        }
-      }
-    }
+      translations:
+        struct!(Flyer.Translations,
+          es:
+            struct!(FlyerTranslationFields,
+              title: "Título",
+              body: "Cuerpo",
+              translated_by: "Ana",
+              machine_translated: true,
+              translated_at: @translated_at
+            )
+        )
+    )
   end
 
   defp compile_schema(translations_call, fields_module_source \\ "") do
@@ -116,11 +118,13 @@ defmodule Localize.Translate.FieldsModuleTest do
     end
 
     test "a locale that holds only state has no translation to give" do
-      flyer = %Flyer{
-        title: "English title",
-        body: "English body",
-        translations: %Flyer.Translations{es: %FlyerTranslationFields{translated_by: "Ana"}}
-      }
+      flyer =
+        struct!(Flyer,
+          title: "English title",
+          body: "English body",
+          translations:
+            struct!(Flyer.Translations, es: struct!(FlyerTranslationFields, translated_by: "Ana"))
+        )
 
       assert Translate.translate(flyer, :title, :es) == "English title"
       assert Translate.translate(flyer, :es).body == "English body"
@@ -165,7 +169,7 @@ defmodule Localize.Translate.FieldsModuleTest do
       }
 
       flyer =
-        %Flyer{}
+        struct!(Flyer)
         |> Flyer.changeset(params)
         |> Repo.insert!()
 
@@ -185,7 +189,7 @@ defmodule Localize.Translate.FieldsModuleTest do
     end
 
     test "the caller's changeset is used for each locale" do
-      changeset = Flyer.changeset(%Flyer{}, %{translations: %{es: %{body: "Cuerpo"}}})
+      changeset = Flyer.changeset(struct!(Flyer), %{translations: %{es: %{body: "Cuerpo"}}})
 
       refute changeset.valid?
       assert %{title: ["can't be blank"]} = errors_on(changeset.changes.translations.changes.es)
@@ -214,11 +218,14 @@ defmodule Localize.Translate.FieldsModuleTest do
 
     test "a locale that holds only state is not NULL when queried whole" do
       flyer =
-        %Flyer{}
+        struct!(Flyer)
         |> Flyer.changeset(%{title: "Base", translations: %{}})
-        |> Ecto.Changeset.put_embed(:translations, %Flyer.Translations{
-          es: %FlyerTranslationFields{translated_by: "Ana"}
-        })
+        |> Ecto.Changeset.put_embed(
+          :translations,
+          struct!(Flyer.Translations,
+            es: struct!(FlyerTranslationFields, translated_by: "Ana")
+          )
+        )
         |> Repo.insert!()
 
       query =
@@ -348,13 +355,20 @@ defmodule Localize.Translate.FieldsModuleTest do
 
   describe "build_field_schema: false, with both schemas written by hand" do
     setup do
-      poster = %Poster{
-        title: "English title",
-        body: "English body",
-        translations: %Poster.Translations{
-          es: %Poster.Translations.Fields{title: "Título", body: "Cuerpo", reviewed: true}
-        }
-      }
+      poster =
+        struct!(Poster,
+          title: "English title",
+          body: "English body",
+          translations:
+            struct!(Poster.Translations,
+              es:
+                struct!(Poster.Translations.Fields,
+                  title: "Título",
+                  body: "Cuerpo",
+                  reviewed: true
+                )
+            )
+        )
 
       [poster: poster]
     end

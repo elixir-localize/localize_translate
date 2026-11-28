@@ -70,7 +70,7 @@ defmodule Localize.Translate.ValidateTranslationsTest do
 
   describe "a map container with a function default" do
     test "refuses the record's own default locale and accepts the others" do
-      french = %SiteNote{site_locale: "fr"}
+      french = struct!(SiteNote, site_locale: "fr")
 
       refused =
         french
@@ -88,7 +88,8 @@ defmodule Localize.Translate.ValidateTranslationsTest do
     end
 
     test "resolves the default from the record as the change leaves it" do
-      record = %SiteNote{site_locale: "fr", translations: %{"en" => %{"title" => "Hello"}}}
+      record =
+        struct!(SiteNote, site_locale: "fr", translations: %{"en" => %{"title" => "Hello"}})
 
       changeset = record |> change(site_locale: "en") |> Translate.validate_translations()
 
@@ -97,7 +98,7 @@ defmodule Localize.Translate.ValidateTranslationsTest do
 
     test "does not count an entry with no values" do
       changeset =
-        %SiteNote{site_locale: "fr"}
+        struct!(SiteNote, site_locale: "fr")
         |> change(translations: %{"fr" => %{"title" => nil}})
         |> Translate.validate_translations()
 
@@ -105,7 +106,8 @@ defmodule Localize.Translate.ValidateTranslationsTest do
     end
 
     test "leaves an unrelated update to a row that already breaks the rule alone" do
-      record = %SiteNote{site_locale: "fr", translations: %{"fr" => %{"title" => "Bonjour"}}}
+      record =
+        struct!(SiteNote, site_locale: "fr", translations: %{"fr" => %{"title" => "Bonjour"}})
 
       changeset = record |> change(title: "Salut") |> Translate.validate_translations()
 
@@ -115,22 +117,28 @@ defmodule Localize.Translate.ValidateTranslationsTest do
 
   describe "generated embeds with a function default" do
     test "refuses text in the default locale's embed" do
-      french = %SiteArticle{site_locale: "fr"}
+      french = struct!(SiteArticle, site_locale: "fr")
 
       refused =
         french
         |> change()
-        |> put_embed(:translations, %SiteArticle.Translations{
-          fr: %SiteArticle.Translations.Fields{title: "Bonjour"}
-        })
+        |> put_embed(
+          :translations,
+          struct!(SiteArticle.Translations,
+            fr: struct!(SiteArticle.Translations.Fields, title: "Bonjour")
+          )
+        )
         |> Translate.validate_translations()
 
       accepted =
         french
         |> change()
-        |> put_embed(:translations, %SiteArticle.Translations{
-          en: %SiteArticle.Translations.Fields{title: "Hello"}
-        })
+        |> put_embed(
+          :translations,
+          struct!(SiteArticle.Translations,
+            en: struct!(SiteArticle.Translations.Fields, title: "Hello")
+          )
+        )
         |> Translate.validate_translations()
 
       assert translations_error(refused) =~ "fr, the default locale"
@@ -141,7 +149,7 @@ defmodule Localize.Translate.ValidateTranslationsTest do
   describe "a map container with a literal default and locales" do
     test "refuses the default locale, a locale outside the list and an invalid key" do
       check = fn translations ->
-        %LiteralNote{}
+        struct!(LiteralNote)
         |> change(translations: translations)
         |> Translate.validate_translations()
         |> translations_error()
@@ -155,7 +163,7 @@ defmodule Localize.Translate.ValidateTranslationsTest do
 
     test "refuses a key that is not its CLDR locale id, which no read finds" do
       check = fn translations ->
-        %LiteralNote{}
+        struct!(LiteralNote)
         |> change(translations: translations)
         |> Translate.validate_translations()
         |> translations_error()
@@ -172,7 +180,7 @@ defmodule Localize.Translate.ValidateTranslationsTest do
 
   describe "other changesets" do
     test "a schema that does not use Localize.Translate is returned unchanged" do
-      changeset = Ecto.Changeset.change(%Localize.Translate.PageTranslation{}, locale: "es")
+      changeset = Ecto.Changeset.change(struct!(Localize.Translate.PageTranslation), locale: "es")
       schemaless = Ecto.Changeset.cast({%{}, %{title: :string}}, %{"title" => "x"}, [:title])
 
       assert Translate.validate_translations(changeset) == changeset

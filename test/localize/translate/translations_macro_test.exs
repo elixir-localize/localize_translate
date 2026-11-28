@@ -51,13 +51,15 @@ defmodule Localize.Translate.TranslationsMacroTest do
 
   describe "translating a macro-declared schema" do
     setup do
-      leaflet = %Leaflet{
-        title: "English title",
-        body: "English body",
-        translations: %Leaflet.Translations{
-          es: %Leaflet.Translations.Fields{title: "Título", body: "Cuerpo"}
-        }
-      }
+      leaflet =
+        struct!(Leaflet,
+          title: "English title",
+          body: "English body",
+          translations:
+            struct!(Leaflet.Translations,
+              es: struct!(Leaflet.Translations.Fields, title: "Título", body: "Cuerpo")
+            )
+        )
 
       [leaflet: leaflet]
     end
