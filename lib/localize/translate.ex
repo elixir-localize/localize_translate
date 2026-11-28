@@ -35,10 +35,10 @@ defmodule Localize.Translate do
   * **All locale inputs validate.** Atoms (`:en`), strings (`"en"`), and
     `%Localize.LanguageTag{}` structs are accepted anywhere a locale is expected — in
     `:locales`, `translate/N`, `locale_chain/2` and `QueryBuilder.translated/4`. Each
-    value is resolved against every CLDR locale by `Localize.Locale.fallback_chain/2`
-    to its CLDR locale id atom, and locales are compared by that atom, so `"pt-br"`,
-    `"pt_BR"` and `:pt` are one locale. Unlike `Localize.validate_locale/1`, this does
-    not negotiate to the locales Localize is configured for. An invalid locale never
+    value is resolved by `Localize.LanguageTag.new/1` to its `cldr_locale_id` atom, and
+    locales are compared by that atom, so `"pt-br"`, `"pt_BR"` and `:pt` are one
+    locale. Unlike `Localize.validate_locale/1`, this does not negotiate to the locales
+    Localize is configured for. An invalid locale never
     raises at runtime: `translate/2,3` and `QueryBuilder.translated/4` leave it out of
     the fallback chain, so it resolves to the next locale or the base value,
     `locale_chain/2` returns it as an error, and only `translate!/3` raises it. An

@@ -13,6 +13,14 @@ defmodule Localize.Translate.LocaleChainTest do
       assert Translate.locale_id(tag) == {:ok, :"es-419"}
     end
 
+    test "resolves a tag again from its canonical id, ignoring a negotiated cldr_locale_id" do
+      {:ok, tag} = Localize.LanguageTag.new("pt-BR")
+      negotiated = %{tag | cldr_locale_id: :en}
+
+      assert Translate.locale_id(negotiated) == {:ok, :pt}
+      assert Translate.locale_chain(negotiated) == {:ok, [:pt]}
+    end
+
     test "folds a language's default region into the language" do
       assert Translate.locale_id("en-US") == {:ok, :en}
       assert Translate.locale_id("es_ES") == {:ok, :es}

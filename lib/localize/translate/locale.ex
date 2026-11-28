@@ -2,11 +2,14 @@ defmodule Localize.Translate.Locale do
   @moduledoc false
 
   # Single entry point for locale handling. Every locale value (atom, string, or
-  # `Localize.LanguageTag`) is resolved by `Localize.Locale.fallback_chain/1`: the CLDR
-  # locale it names, and that locale's parents. Both are independent of the locales
-  # Localize is configured for, so a translation is stored and read under the locale it
-  # was given for: with only `en` and `fr` configured, `pt-BR` is `:pt`, where
-  # `Localize.validate_locale/1` would negotiate it to `:en`.
+  # `Localize.LanguageTag`) is resolved by `Localize.LanguageTag.new/1` to the CLDR
+  # locale it names, its `cldr_locale_id`, and locales are compared by that id only.
+  # `Localize.Locale.fallback_chain/2` is given only that id, for its CLDR parents.
+  # Both are independent of the locales Localize is configured for, so a translation is
+  # stored and read under the locale it was given for: with only `en` and `fr`
+  # configured, `pt-BR` is `:pt`, where `Localize.validate_locale/1` would negotiate it
+  # to `:en`. A tag's own `cldr_locale_id` may be such a negotiated one, so a tag is
+  # resolved again from its canonical id.
   #
   # Locale identifiers are a bounded set defined by CLDR, not free-form keys, so every
   # input is validated. An invalid one is never raised at runtime: `expand/2` returns it
@@ -48,19 +51,44 @@ defmodule Localize.Translate.Locale do
   end
 
   @doc """
-  Validates `locale` and returns the CLDR locale it names, as an atom: the first locale
-  of its fallback chain, whatever locales Localize is configured for.
+  Validates `locale` and returns the CLDR locale it names, as an atom: the
+  `cldr_locale_id` `Localize.LanguageTag.new/1` resolves it to, whatever locales
+  Localize is configured for. A tag is resolved again from its canonical id.
 
   Returns `{:ok, locale_id}`, or `{:error, exception}` when `locale` (including `nil`) is
   not a valid locale or resolves to the CLDR root, `und`.
   """
   @spec normalise(input() | nil) :: {:ok, atom()} | {:error, Exception.t()}
   def normalise(locale) do
-    case Localize.Locale.fallback_chain(locale) do
-      {:ok, [locale_id | _parents]} -> {:ok, locale_id}
-      {:ok, []} -> no_cldr_data(locale)
-      {:error, _exception} = error -> error
+    case language_tag(locale) do
+      {:ok, %LanguageTag{cldr_locale_id: :und}} -> no_cldr_data(locale)
+      {:ok, %LanguageTag{cldr_locale_id: locale_id}} when is_atom(locale_id) -> {:ok, locale_id}
+      _error -> invalid_locale(locale)
     end
+  end
+
+  defp language_tag(%LanguageTag{canonical_locale_id: canonical}) when is_binary(canonical) do
+    LanguageTag.new(canonical)
+  end
+
+  defp language_tag(locale) when is_binary(locale) do
+    LanguageTag.new(locale)
+  end
+
+  defp language_tag(locale) when is_atom(locale) and not is_nil(locale) do
+    LanguageTag.new(Atom.to_string(locale))
+  end
+
+  defp language_tag(_locale) do
+    :error
+  end
+
+  defp invalid_locale(locale) when is_binary(locale) do
+    {:error, Localize.InvalidLocaleError.exception(locale_id: locale)}
+  end
+
+  defp invalid_locale(locale) do
+    {:error, Localize.InvalidLocaleError.exception(locale_id: inspect(locale))}
   end
 
   @doc """
@@ -217,13 +245,12 @@ defmodule Localize.Translate.Locale do
     |> filter_supported(supported)
   end
 
-  # A locale that resolves to the root, `und`, has no CLDR data: its fallback chain is
-  # empty. It is refused, as `normalise/1` refuses it, and `expand_valid/2` leaves it
-  # out. `nil` is not a locale, and is an error.
+  # The locale is resolved by `normalise/1`, which refuses one that resolves to the
+  # root, `und`; `expand_valid/2` leaves it out. `nil` is not a locale, and is an
+  # error. The CLDR locale id is then its own key in `fallback_chain/2`.
   defp expand_one(input) do
-    case Localize.Locale.fallback_chain(input) do
-      {:ok, []} -> no_cldr_data(input)
-      other -> other
+    with {:ok, locale_id} <- normalise(input) do
+      Localize.Locale.fallback_chain(locale_id)
     end
   end
 
