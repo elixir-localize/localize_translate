@@ -78,6 +78,11 @@ defmodule Localize.Translate.Store.SiblingResource do
   Reads therefore delegate to the embedded store, which already knows how to
   answer from that shape.
 
+  Each row's locale is resolved to the CLDR locale id reads look it up under, so a
+  row stored as `"pt-BR"` or `"es_ES"` is read as `pt` or `es`. Where two rows
+  resolve to the same locale, the row stored under the locale id itself wins. A row
+  whose locale is not valid can be read under no locale, and is left out.
+
   The container is virtual, so there is no column for SQL to read: the store is
   not queryable, and `Localize.Translate.QueryBuilder` refuses a query on a
   schema that uses it when the query is compiled.
@@ -227,13 +232,28 @@ defmodule Localize.Translate.Store.SiblingResource do
     exception -> {:error, exception}
   end
 
-  # Reshape the sibling rows into the container map the embedded store reads.
-  # A row with no locale is left out.
+  # Reshape the sibling rows into the container map the embedded store reads, keyed
+  # by each row's CLDR locale id. Where two rows resolve to one id, the row stored
+  # under the id itself is put last, so it wins. A row whose locale is not valid
+  # could not be read under any locale, and is left out.
   defp build_container(rows, fields, locale_field) do
-    for row <- rows, locale = Map.get(row, locale_field), not is_nil(locale), into: %{} do
-      values = Map.new(fields, fn field -> {Atom.to_string(field), Map.get(row, field)} end)
+    rows
+    |> Enum.flat_map(&container_entry(&1, fields, locale_field))
+    |> Enum.sort_by(fn {_key, canonical?, _values} -> canonical? end)
+    |> Map.new(fn {key, _canonical?, values} -> {key, values} end)
+  end
 
-      {to_string(locale), values}
+  defp container_entry(row, fields, locale_field) do
+    locale = Map.get(row, locale_field)
+
+    case Localize.Translate.Locale.normalise(locale) do
+      {:ok, locale_id} ->
+        key = Atom.to_string(locale_id)
+        values = Map.new(fields, fn field -> {Atom.to_string(field), Map.get(row, field)} end)
+        [{key, locale == key, values}]
+
+      {:error, _exception} ->
+        []
     end
   end
 

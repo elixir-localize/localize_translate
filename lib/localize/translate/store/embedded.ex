@@ -19,6 +19,11 @@ defmodule Localize.Translate.Store.Embedded do
   loaded from the database carries string keys while one built in Elixir may
   carry atoms.
 
+  A locale is stored and read under its CLDR locale id: `"es"`, never `"es_ES"`
+  or `"ES"`. `put_translation/5` resolves the locale it is given, so writing
+  `"es_ES"` stores `"es"`; a key in any other form is never read, is left out of
+  `locales/2`, and is refused by `Localize.Translate.validate_translations/1`.
+
   This store is queryable: `Localize.Translate.QueryBuilder` pushes predicates
   into SQL against the container column.
 
@@ -39,7 +44,8 @@ defmodule Localize.Translate.Store.Embedded do
     container = module.__trans__(:container)
     all_translations = Map.get(subject, container)
 
-    with {:ok, updated} <- put_in_container(all_translations, locale, field, value) do
+    with {:ok, locale_id} <- Localize.Translate.Locale.normalise(locale),
+         {:ok, updated} <- put_in_container(all_translations, locale_id, field, value) do
       {:ok, Map.put(subject, container, updated)}
     end
   end
@@ -68,9 +74,13 @@ defmodule Localize.Translate.Store.Embedded do
   end
 
   defp fetch_locale(all_translations, locale)
-       when is_map(all_translations) and not is_nil(locale) and
-              (is_atom(locale) or is_binary(locale)) do
-    Map.fetch(all_translations, to_string(locale))
+       when is_map(all_translations) and is_atom(locale) and not is_nil(locale) do
+    fetch_key(all_translations, Atom.to_string(locale), locale)
+  end
+
+  defp fetch_locale(all_translations, locale)
+       when is_map(all_translations) and is_binary(locale) do
+    fetch_key(all_translations, locale, to_existing_atom(locale))
   end
 
   defp fetch_locale(_all_translations, _locale) do
@@ -86,12 +96,33 @@ defmodule Localize.Translate.Store.Embedded do
   end
 
   defp fetch_field(for_locale, field)
-       when is_map(for_locale) and not is_nil(field) and (is_atom(field) or is_binary(field)) do
-    Map.fetch(for_locale, to_string(field))
+       when is_map(for_locale) and is_atom(field) and not is_nil(field) do
+    fetch_key(for_locale, Atom.to_string(field), field)
+  end
+
+  defp fetch_field(for_locale, field) when is_map(for_locale) and is_binary(field) do
+    fetch_key(for_locale, field, to_existing_atom(field))
   end
 
   defp fetch_field(_for_locale, _field) do
     :error
+  end
+
+  # A decoded jsonb map keys by string; a map cast from atom-keyed params, before it
+  # is saved and loaded again, keys by atom. The string key is tried first.
+  defp fetch_key(map, string_key, atom_key) do
+    case Map.fetch(map, string_key) do
+      {:ok, _value} = found -> found
+      :error -> fetch_atom_key(map, atom_key)
+    end
+  end
+
+  defp fetch_atom_key(_map, nil) do
+    :error
+  end
+
+  defp fetch_atom_key(map, atom_key) do
+    Map.fetch(map, atom_key)
   end
 
   # Writes use whichever key style the container already uses, so a struct container
@@ -173,24 +204,36 @@ defmodule Localize.Translate.Store.Embedded do
   defp container_locales(translations) when is_map(translations) do
     translations
     |> Map.keys()
-    |> Enum.map(&locale_atom/1)
-    |> Enum.reject(&is_nil/1)
+    |> Enum.flat_map(&readable_locale/1)
+    |> Enum.uniq()
   end
 
   defp container_locales(_translations) do
     []
   end
 
-  defp locale_atom(locale) when is_binary(locale) do
-    to_existing_atom(locale)
+  # A key reads are able to find is its own CLDR locale id: one in any other form,
+  # such as "es_ES", is never looked up, and `validate_translations/1` refuses it.
+  defp readable_locale(key) when is_atom(key) or is_binary(key) do
+    key
+    |> Localize.Translate.Locale.normalise()
+    |> canonical_key(key)
   end
 
-  defp locale_atom(locale) when is_atom(locale) do
-    locale
+  defp readable_locale(_key) do
+    []
   end
 
-  defp locale_atom(_locale) do
-    nil
+  defp canonical_key({:ok, locale_id}, key) do
+    if Atom.to_string(locale_id) == to_string(key) do
+      [locale_id]
+    else
+      []
+    end
+  end
+
+  defp canonical_key({:error, _exception}, _key) do
+    []
   end
 
   # An unknown name has no existing atom, and therefore no translation, so it

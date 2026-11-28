@@ -152,6 +152,22 @@ defmodule Localize.Translate.ValidateTranslationsTest do
       assert check.(%{"not a locale" => %{"title" => "x"}}) =~ "not a valid locale"
       assert is_nil(check.(%{"es" => %{"title" => "Hola"}, "fr_CA" => %{"title" => nil}}))
     end
+
+    test "refuses a key that is not its CLDR locale id, which no read finds" do
+      check = fn translations ->
+        %LiteralNote{}
+        |> change(translations: translations)
+        |> Translate.validate_translations()
+        |> translations_error()
+      end
+
+      for key <- ["es_ES", "ES", "es-ES", :"es-ES"] do
+        assert check.(%{key => %{"title" => "Hola"}}) =~ ~s(store them under "es"), inspect(key)
+      end
+
+      assert is_nil(check.(%{"es" => %{"title" => "Hola"}}))
+      assert is_nil(check.(%{es: %{title: "Hola"}}))
+    end
   end
 
   describe "other changesets" do

@@ -66,6 +66,14 @@ defmodule Localize.Translate.Store.EmbeddedTest do
 
       assert Embedded.fetch_translation(article, :fr, :title, []) == :error
     end
+
+    test "reads atom-keyed locales and fields, as a map cast from params holds them" do
+      article = %Article{title: "Title", translations: %{es: %{title: "Título"}}}
+
+      assert Embedded.fetch_translation(article, :es, :title, []) == {:ok, "Título"}
+      assert Embedded.fetch_translation(article, "es", "title", []) == {:ok, "Título"}
+      assert Localize.Translate.translate(article, :title, :es) == "Título"
+    end
   end
 
   describe "put_translation/5" do
@@ -105,6 +113,25 @@ defmodule Localize.Translate.Store.EmbeddedTest do
 
       assert Localize.Translate.translate(updated, :title, :es) == "Título"
     end
+
+    test "writes under the CLDR locale id however the locale is written" do
+      {:ok, tag} = Localize.LanguageTag.new("es-ES")
+
+      for locale <- ["es_ES", "ES", :es, tag] do
+        article = %Article{title: "English title", translations: %{}}
+
+        assert {:ok, updated} = Embedded.put_translation(article, locale, :title, "Título")
+        assert updated.translations == %{"es" => %{"title" => "Título"}}, inspect(locale)
+        assert Localize.Translate.translate(updated, :title, "es-ES") == "Título"
+      end
+    end
+
+    test "writes a struct container's embed under the CLDR locale id" do
+      article = build(:article)
+
+      assert {:ok, updated} = Embedded.put_translation(article, "fr_FR", :title, "Titre")
+      assert Embedded.fetch_translation(updated, :fr, :title, []) == {:ok, "Titre"}
+    end
   end
 
   describe "locales/2" do
@@ -118,6 +145,20 @@ defmodule Localize.Translate.Store.EmbeddedTest do
       article = %Article{translations: %{"es" => %{}, "fr" => %{}}}
 
       assert Enum.sort(Embedded.locales(article, [])) == [:es, :fr]
+    end
+
+    test "lists atom keys of a map container, once each" do
+      article = %Article{translations: %{"es" => %{}, es: %{}, "fr-CA": %{}}}
+
+      assert Enum.sort(Embedded.locales(article, [])) == [:es, :"fr-CA"]
+    end
+
+    test "leaves out keys that are not a CLDR locale id, which no read finds" do
+      article = %Article{
+        translations: %{"es_ES" => %{}, "FR" => %{}, "pt-br" => %{}, "de" => %{}}
+      }
+
+      assert Embedded.locales(article, []) == [:de]
     end
 
     test "returns an empty list when the container is nil" do
@@ -192,14 +233,14 @@ defmodule Localize.Translate.Store.EmbeddedTest do
     test "put_translation/5 refuses a locale or field a struct container does not define" do
       article = build(:article)
 
-      for {locale, field} <- [
-            {:it, :title},
-            {"zz-not-a-locale", :title},
-            {:es, :nope},
-            {:es, "__struct__"},
-            {"__struct__", :title}
+      for {locale, field, exception} <- [
+            {:it, :title, ArgumentError},
+            {"zz-not-a-locale", :title, Localize.InvalidLocaleError},
+            {:es, :nope, ArgumentError},
+            {:es, "__struct__", ArgumentError},
+            {"__struct__", :title, Localize.InvalidLocaleError}
           ] do
-        assert {:error, %ArgumentError{}} = Embedded.put_translation(article, locale, field, "T"),
+        assert {:error, %^exception{}} = Embedded.put_translation(article, locale, field, "T"),
                inspect({locale, field})
       end
 
@@ -209,9 +250,15 @@ defmodule Localize.Translate.Store.EmbeddedTest do
     test "put_translation/5 refuses a nil or empty locale or field on a map container" do
       article = %Article{translations: %{}}
 
-      for {locale, field} <- [{nil, :title}, {"", :title}, {:es, nil}, {:es, ""}, {42, :title}] do
-        assert {:error, %ArgumentError{}} = Embedded.put_translation(article, locale, field, "T"),
-               inspect({locale, field})
+      for locale <- [nil, "", :"", 42, "tlh"] do
+        assert {:error, %Localize.InvalidLocaleError{}} =
+                 Embedded.put_translation(article, locale, :title, "T"),
+               inspect(locale)
+      end
+
+      for field <- [nil, ""] do
+        assert {:error, %ArgumentError{}} = Embedded.put_translation(article, :es, field, "T"),
+               inspect(field)
       end
     end
 

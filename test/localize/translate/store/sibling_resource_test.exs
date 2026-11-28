@@ -141,6 +141,35 @@ defmodule Localize.Translate.Store.SiblingResourceTest do
     end
   end
 
+  describe "rows stored under a locale that is not a CLDR locale id" do
+    test "are read under the CLDR locale id they resolve to" do
+      page = Repo.insert!(%Page{title: "English title", body: "English body"})
+      Repo.insert!(%PageTranslation{page_id: page.id, locale: "es_ES", title: "Título"})
+      Repo.insert!(%PageTranslation{page_id: page.id, locale: "FR", title: "Titre"})
+
+      assert Translate.translate(page, :title, "es-MX") == "Título"
+      assert Translate.translate(page, :title, :fr) == "Titre"
+
+      {:ok, loaded} = SiblingResource.load_translations(page, store_options())
+      assert Enum.sort(SiblingResource.locales(loaded, [])) == [:es, :fr]
+    end
+
+    test "give way to the row stored under the locale id itself", %{page: page} do
+      Repo.insert!(%PageTranslation{page_id: page.id, locale: "es_ES", title: "Otro título"})
+      Repo.insert!(%PageTranslation{page_id: page.id, locale: "ES", title: "Tercer título"})
+
+      assert Translate.translate(page, :title, :es) == "Título"
+    end
+
+    test "are left out when the locale is not valid", %{page: page} do
+      Repo.insert!(%PageTranslation{page_id: page.id, locale: "not a locale", title: "x"})
+      Repo.insert!(%PageTranslation{page_id: page.id, locale: "", title: "y"})
+
+      {:ok, loaded} = SiblingResource.load_translations(page, store_options())
+      assert Enum.sort(SiblingResource.locales(loaded, [])) == [:es, :fr]
+    end
+  end
+
   describe "locales/2" do
     test "lists the locales present in the sibling table", %{page: page} do
       {:ok, loaded} = SiblingResource.load_translations(page, store_options())

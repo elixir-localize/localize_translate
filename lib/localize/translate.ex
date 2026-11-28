@@ -1218,7 +1218,9 @@ defmodule Localize.Translate do
 
   * The changeset, with an error on the container field when the record's translations
     hold text for its default locale, or, for a map container, for a locale that is not
-    valid or not in the schema's `:locales`. A changeset for a schema that does not use
+    valid or not in the schema's `:locales`, or under a key that is not its CLDR locale
+    id (`"es_ES"` or `"FR"` where reads look up `"es"` and `"fr"`). A changeset for a
+    schema that does not use
     `Localize.Translate` is returned unchanged.
 
   ### Examples
@@ -1276,12 +1278,20 @@ defmodule Localize.Translate do
           "holds a translation for #{default_locale}, the default locale, whose text belongs in the base fields"
 
         {:ok, locale_id} ->
-          unsupported_error(locale_id, supported)
+          key_error(locale, locale_id) || unsupported_error(locale_id, supported)
 
         {:error, _exception} ->
           "holds translations for #{inspect(locale)}, which is not a valid locale"
       end
     end)
+  end
+
+  # Reads look a locale up under its CLDR locale id, so a key in any other form, such
+  # as "es_ES" or "FR", holds translations no read finds.
+  defp key_error(locale, locale_id) do
+    if to_string(locale) != Atom.to_string(locale_id) do
+      "holds translations under #{inspect(locale)}, which no read finds: store them under #{inspect(Atom.to_string(locale_id))}"
+    end
   end
 
   defp unsupported_error(locale_id, supported) when is_list(supported) do

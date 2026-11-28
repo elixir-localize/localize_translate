@@ -8,6 +8,10 @@
 
 ### Fixed
 
+* Locales are stored under their CLDR locale id: `Store.Embedded.put_translation/5` resolves the locale (`"es_ES"` is written as `"es"`), `validate_translations/1` refuses a container key in any other form, and `SiblingResource` reads a `"pt_BR"` row as `pt`.
+
+* A map container with atom keys, as a cast changeset holds it, is read by `translate/2,3`, and `Store.Embedded.locales/2` lists only keys reads find.
+
 * A `translations/4` locale list is resolved to CLDR locales when the schema compiles, as `:locales` is, so `["es_MX"]` generates an `:"es-MX"` embed; `translate!/3` raises for a locale that resolves to the CLDR root `und`.
 
 ## [v0.5.0] — 2026-11-28
