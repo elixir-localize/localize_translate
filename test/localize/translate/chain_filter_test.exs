@@ -60,19 +60,24 @@ defmodule Localize.Translate.ChainFilterTest do
 
   describe "locale_chain/2 with :default_locale" do
     test "keeps the default locale when :supported filters the chain" do
-      assert Translate.locale_chain([:en, :es], supported: [:es, :fr], default_locale: :en) == [
-               :en,
-               :es
-             ]
+      assert Translate.locale_chain([:en, :es], supported: [:es, :fr], default_locale: :en) ==
+               {:ok, [:en, :es]}
 
-      assert Translate.locale_chain([:en, :es], supported: [:es, :fr]) == [:es]
+      assert Translate.locale_chain([:en, :es], supported: ["es", "fr"], default_locale: "en-US") ==
+               {:ok, [:en, :es]}
+
+      assert Translate.locale_chain([:en, :es], supported: [:es, :fr]) == {:ok, [:es]}
     end
 
-    test "ignores a default that is not a valid locale, and changes nothing without :supported" do
-      assert Translate.locale_chain([:en, :es], supported: [:es], default_locale: "not a locale") ==
-               [:es]
+    test "refuses a default that is not a valid locale, and changes nothing without :supported" do
+      assert {:error, %Localize.InvalidLocaleError{}} =
+               Translate.locale_chain([:en, :es],
+                 supported: [:es],
+                 default_locale: "not a locale"
+               )
 
-      assert Translate.locale_chain([:en, :es], default_locale: :en) == [:en, :es]
+      assert Translate.locale_chain([:en, :es], default_locale: :en) == {:ok, [:en, :es]}
+      assert Translate.locale_chain([:en, :es], default_locale: nil) == {:ok, [:en, :es]}
     end
   end
 

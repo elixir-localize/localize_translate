@@ -2,7 +2,13 @@
 
 Work planned for `localize_translate`; shipped changes are in the [CHANGELOG](CHANGELOG.md).
 
+## Open
+
+* [ ] **Store translations under CLDR locale ids only** — `validate_translations/1` accepts container keys such as `"es_ES"` or `"FR"` that reads never find, `Store.Embedded.put_translation/4` writes the locale as given, and `Store.Embedded.locales/2` and `SiblingResource` return or key by raw values; resolve or refuse each.
+
 ## Done
+
+* [x] **Normalise every locale list a caller supplies** — `locale_chain/2` resolves `:supported` entries and returns a tagged tuple, refusing invalid entries, and `translations/4` resolves its locale list; item 31 of the Mishka gaps. 2026-11-28, unreleased (0.6.0).
 
 * [x] **Call `Localize.Locale.fallback_chain/2`** — `Localize.Translate.Locale` takes its chains and storage keys from it, independent of the configured locales; its own parent walk is gone. 2026-11-28, unreleased (0.5.0, with localize 1.11).
 

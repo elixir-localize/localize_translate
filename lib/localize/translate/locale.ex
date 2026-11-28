@@ -63,6 +63,61 @@ defmodule Localize.Translate.Locale do
     end
   end
 
+  @doc """
+  Validates every locale in `locales` and returns the CLDR locales they name, as atoms,
+  deduplicated in input order.
+
+  Returns `{:ok, locale_ids}`, or `{:error, exception}` for the first entry that is not
+  a valid locale, as `normalise/1` refuses it. A value that is not a list is refused
+  too.
+  """
+  @spec normalise_list([input()]) :: {:ok, [atom()]} | {:error, Exception.t()}
+  def normalise_list(locales) when is_list(locales) do
+    locales
+    |> Enum.reduce_while({:ok, []}, &normalise_into/2)
+    |> finish_list()
+  end
+
+  def normalise_list(locales) do
+    {:error, ArgumentError.exception("expected a list of locales, got: #{inspect(locales)}")}
+  end
+
+  @doc """
+  Validates every locale in `locales` as `normalise_list/1` does, raising the exception
+  for the first entry that is not a valid locale. `nil` is returned unchanged.
+  """
+  @spec normalise_list!([input()] | nil) :: [atom()] | nil
+  def normalise_list!(nil) do
+    nil
+  end
+
+  def normalise_list!(locales) do
+    case normalise_list(locales) do
+      {:ok, locale_ids} -> locale_ids
+      {:error, exception} -> raise exception
+    end
+  end
+
+  defp normalise_into(locale, {:ok, locale_ids}) do
+    case normalise(locale) do
+      {:ok, locale_id} -> {:cont, {:ok, [locale_id | locale_ids]}}
+      {:error, _exception} = error -> {:halt, error}
+    end
+  end
+
+  defp finish_list({:ok, locale_ids}) do
+    unique =
+      locale_ids
+      |> Enum.reverse()
+      |> Enum.uniq()
+
+    {:ok, unique}
+  end
+
+  defp finish_list({:error, _exception} = error) do
+    error
+  end
+
   # A locale CLDR has no data for resolves to the root, `und`, whose chain is empty.
   # Every such locale would share that one key, so it is not a locale translations can
   # be stored or read under.
@@ -83,7 +138,8 @@ defmodule Localize.Translate.Locale do
   Pass `nil` (or an empty list) to skip filtering.
 
   Returns `{:ok, chain}`, or `{:error, exception}` for the first input that is not a
-  valid locale. `nil` is not a locale, alone or in a list.
+  valid locale or resolves to the CLDR root, `und`. `nil` is not a locale, alone or in
+  a list.
   """
   @spec expand(input() | [input()] | nil, [atom()] | nil) ::
           {:ok, [atom()]} | {:error, Exception.t()}
@@ -161,11 +217,14 @@ defmodule Localize.Translate.Locale do
     |> filter_supported(supported)
   end
 
-  # A locale that resolves to the root, `und`, has no CLDR data and contributes nothing
-  # to a chain, as the root itself does not: its fallback chain is empty. `nil` is not a
-  # locale, and is an error.
+  # A locale that resolves to the root, `und`, has no CLDR data: its fallback chain is
+  # empty. It is refused, as `normalise/1` refuses it, and `expand_valid/2` leaves it
+  # out. `nil` is not a locale, and is an error.
   defp expand_one(input) do
-    Localize.Locale.fallback_chain(input)
+    case Localize.Locale.fallback_chain(input) do
+      {:ok, []} -> no_cldr_data(input)
+      other -> other
+    end
   end
 
   defp filter_supported(chain, nil) do

@@ -31,7 +31,7 @@ Add `localize_translate` to your list of dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:localize_translate, "~> 0.5"}
+    {:localize_translate, "~> 0.6"}
   ]
 end
 ```
@@ -234,4 +234,4 @@ The full documentation is on [HexDocs](https://hexdocs.pm/localize_translate).
 
 ## License
 
-`localize_translate` is released under the Apache License 2.0; see [LICENSE.md](https://github.com/elixir-localize/localize_translate/blob/v0.5.0/LICENSE.md).
+`localize_translate` is released under the Apache License 2.0; see [LICENSE.md](https://github.com/elixir-localize/localize_translate/blob/v0.6.0/LICENSE.md).

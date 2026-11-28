@@ -177,7 +177,7 @@ defmodule Localize.Translate.FallbackTest do
         transcriptions: %{"es" => %{"comment" => "Comentario"}}
       }
 
-      for locale <- ["not a locale", nil, [:es, nil]] do
+      for locale <- ["not a locale", nil, [:es, nil], "tlh", [:es, "tlh"]] do
         assert_raise Localize.InvalidLocaleError, fn ->
           Translate.translate!(comment, :comment, locale)
         end

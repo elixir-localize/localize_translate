@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.6.0] — Unreleased
+
+### Breaking changes
+
+* `locale_chain/2` returns `{:ok, chain}` or `{:error, exception}`, and resolves `:supported` entries given as strings, atoms or tags, so `supported: ["en", "pt"]` no longer filters every locale out. An invalid locale, `:supported` entry or `:default_locale` is refused rather than dropped.
+
+### Fixed
+
+* A `translations/4` locale list is resolved to CLDR locales when the schema compiles, as `:locales` is, so `["es_MX"]` generates an `:"es-MX"` embed; `translate!/3` raises for a locale that resolves to the CLDR root `und`.
+
 ## [v0.5.0] — 2026-11-28
 
 ### Breaking changes

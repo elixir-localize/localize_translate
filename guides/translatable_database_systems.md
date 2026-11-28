@@ -493,7 +493,7 @@ It's not difficult, but it's not free. Worth planning for at design time — fav
 
 `Localize.Translate` builds on [`:localize`](https://hex.pm/packages/localize) for locale handling, so a few things come for free without any extra setup.
 
-**Locales validate.** Every locale you pass — in `:locales`, in `translate/N`, in `QueryBuilder.translated/4` — runs through `Localize.validate_locale/1`. Atoms, strings, and `%Localize.LanguageTag{}` structs converge to the same canonical `:cldr_locale_id` atom. At runtime an invalid locale is left out of the fallback chain rather than raised on, so a locale taken from a request is safe to pass; only `translate!/3` raises it.
+**Locales validate.** Every locale you pass — in `:locales`, in `translate/N`, in `locale_chain/2` and its `:supported` option, in `QueryBuilder.translated/4` — is resolved against every CLDR locale by `Localize.Locale.fallback_chain/2`, whatever locales Localize is configured for. Atoms, strings, and `%Localize.LanguageTag{}` structs converge to the same canonical `:cldr_locale_id` atom, and locales are compared by that atom. At runtime `translate/2,3` and `QueryBuilder.translated/4` leave an invalid locale out of the fallback chain rather than raise on it, so a locale taken from a request is safe to pass; `locale_chain/2` returns it as an error, and only `translate!/3` raises it.
 
 ```elixir
 {:ok, en_au} = Localize.LanguageTag.new("en-AU")

@@ -34,12 +34,16 @@ defmodule Localize.Translate do
 
   * **All locale inputs validate.** Atoms (`:en`), strings (`"en"`), and
     `%Localize.LanguageTag{}` structs are accepted anywhere a locale is expected — in
-    `:locales`, `translate/N`, and `QueryBuilder.translated/4`. Each value is run
-    through `Localize.validate_locale/1` and unwrapped to its `:cldr_locale_id` atom.
-    An invalid locale never raises at runtime: `translate/2,3` and
-    `QueryBuilder.translated/4` leave it out of the fallback chain, so it resolves to
-    the next locale or the base value, and only `translate!/3` raises it. An invalid
-    locale in the `:locales` option raises when the schema compiles.
+    `:locales`, `translate/N`, `locale_chain/2` and `QueryBuilder.translated/4`. Each
+    value is resolved against every CLDR locale by `Localize.Locale.fallback_chain/2`
+    to its CLDR locale id atom, and locales are compared by that atom, so `"pt-br"`,
+    `"pt_BR"` and `:pt` are one locale. Unlike `Localize.validate_locale/1`, this does
+    not negotiate to the locales Localize is configured for. An invalid locale never
+    raises at runtime: `translate/2,3` and `QueryBuilder.translated/4` leave it out of
+    the fallback chain, so it resolves to the next locale or the base value,
+    `locale_chain/2` returns it as an error, and only `translate!/3` raises it. An
+    invalid locale in the `:locales` option or a `translations/4` locale list raises
+    when the schema compiles.
 
   * **Fallbacks walk the CLDR parent chain.** A locale expands into a fallback chain
     by walking parents (e.g. `:"en-AU"` → `:"en-001"` → `:en`, stopping before the
@@ -594,7 +598,7 @@ defmodule Localize.Translate do
 
       @translation_module Module.concat(unquote(caller), unquote(translation_module))
       @translation_fields_module unquote(fields_module)
-      @locales unquote(locales)
+      @locales Localize.Translate.Locale.normalise_list!(unquote(locales))
 
       embeds_one(unquote(field_name), @translation_module, on_replace: :update)
     end
@@ -1103,11 +1107,12 @@ defmodule Localize.Translate do
   Expands a locale, or a list of locales, into the CLDR fallback chain that
   `translate/2,3` and `QueryBuilder.translated/4` walk.
 
-  Each locale is validated and followed up its CLDR parent chain, stopping before the root
-  (`:"en-AU"` → `:"en-001"` → `:en`). A list is expanded locale by locale and
-  deduplicated in order. A locale that is not valid, `nil` included, or that resolves to
-  the CLDR root `und` is left out, as the reads leave it out, so a locale taken from a
-  request is safe to pass.
+  Each locale is resolved to the CLDR locale it names and followed up its CLDR parent
+  chain, stopping before the root (`:"en-AU"` → `:"en-001"` → `:en`). A list is
+  expanded locale by locale and deduplicated in order. Every locale, every
+  `:supported` entry and the `:default_locale` is resolved the same way, and the chain
+  is filtered by comparing the CLDR locales they resolve to, so `"pt-br"`, `:pt` and
+  `"pt_BR"` all name `:pt`. A value that does not resolve is refused, never left out.
 
   ### Arguments
 
@@ -1118,63 +1123,77 @@ defmodule Localize.Translate do
 
   ### Options
 
-  * `:supported` is a list of locale atoms to keep, such as a schema's
-    `__trans__(:locales)`, dropping parents no translation is stored for. `nil` or an
-    empty list, the default, keeps the whole chain.
+  * `:supported` is a list of locales to keep (atoms, strings or `Localize.LanguageTag`
+    structs), such as a schema's `__trans__(:locales)` or a site's languages, dropping
+    parents no translation is stored for. `nil` or an empty list, the default, keeps the
+    whole chain.
 
   * `:default_locale` is the locale of the base fields, kept in the chain when
     `:supported` filters it even if it is not listed, so a read of it still reaches
-    the base fields. `translate/2,3` and `QueryBuilder.translated/4` filter the same
-    way.
+    the base fields. `nil`, the default, means no default locale. `translate/2,3` and
+    `QueryBuilder.translated/4` filter the same way.
 
   ### Returns
 
-  * The chain as a list of CLDR locale id atoms, which is empty when no locale is valid.
+  * `{:ok, chain}`, where `chain` is a list of CLDR locale id atoms, or
+
+  * `{:error, exception}` when a locale, a `:supported` entry or the `:default_locale`
+    is not a valid locale or resolves to the CLDR root `und`, or when `:supported` is not
+    a list.
 
   ### Examples
 
       iex> Localize.Translate.locale_chain("fr-CA")
-      [:"fr-CA", :fr]
+      {:ok, [:"fr-CA", :fr]}
 
       iex> Localize.Translate.locale_chain([:"en-AU", :es])
-      [:"en-AU", :"en-001", :en, :es]
-
-      iex> Localize.Translate.locale_chain(["not a locale", :es])
-      [:es]
+      {:ok, [:"en-AU", :"en-001", :en, :es]}
 
       iex> Localize.Translate.locale_chain(:"en-AU", supported: [:en, :es])
-      [:en]
+      {:ok, [:en]}
+
+      iex> Localize.Translate.locale_chain("pt-br", supported: ["en", "pt"], default_locale: "en")
+      {:ok, [:pt]}
 
       iex> Localize.Translate.locale_chain([:en, :es], supported: [:es, :fr], default_locale: :en)
-      [:en, :es]
+      {:ok, [:en, :es]}
+
+      iex> {:error, %Localize.InvalidLocaleError{}} =
+      ...>   Localize.Translate.locale_chain(:es, supported: ["es", "not a locale"])
 
   """
-  @spec locale_chain(locale_list() | struct() | nil, keyword()) :: [atom()]
+  @spec locale_chain(locale_list() | struct() | nil, keyword()) ::
+          {:ok, [atom()]} | {:error, Exception.t()}
   def locale_chain(locale_or_locales, options \\ []) do
-    supported = chain_filter(supported_locales(options), chain_default_locale(options))
-    Localize.Translate.Locale.expand_valid(locale_or_locales, supported)
+    with {:ok, supported} <- supported_locales(options),
+         {:ok, default_locale} <- chain_default_locale(options) do
+      Localize.Translate.Locale.expand(locale_or_locales, chain_filter(supported, default_locale))
+    end
   end
 
   defp supported_locales(options) when is_list(options) do
-    case Keyword.get(options, :supported) do
-      supported when is_list(supported) -> supported
-      _other -> nil
+    supported = Keyword.get(options, :supported)
+
+    if is_nil(supported) do
+      {:ok, nil}
+    else
+      Localize.Translate.Locale.normalise_list(supported)
     end
   end
 
-  defp supported_locales(_options) do
-    nil
+  defp supported_locales(options) do
+    {:error,
+     ArgumentError.exception("expected a keyword list of options, got: #{inspect(options)}")}
   end
 
-  defp chain_default_locale(options) when is_list(options) do
-    case locale_id(Keyword.get(options, :default_locale)) do
-      {:ok, locale_id} -> locale_id
-      {:error, _exception} -> nil
+  defp chain_default_locale(options) do
+    default_locale = Keyword.get(options, :default_locale)
+
+    if is_nil(default_locale) do
+      {:ok, nil}
+    else
+      locale_id(default_locale)
     end
-  end
-
-  defp chain_default_locale(_options) do
-    nil
   end
 
   @doc """
@@ -1679,8 +1698,7 @@ defmodule Localize.Translate do
 
       {:ok, locales} ->
         locales
-        |> Enum.map(&Localize.Translate.Locale.normalise!/1)
-        |> Enum.uniq()
+        |> Localize.Translate.Locale.normalise_list!()
         |> Enum.sort()
     end
   end

@@ -12,6 +12,16 @@ defmodule Localize.Translate.OptionsTest do
   alias Localize.Translate.Comment
   alias Localize.Translate.Store.Embedded
 
+  defmodule NormalisedLocales do
+    use Ecto.Schema
+    use Localize.Translate, translates: [:title], default_locale: :en
+
+    schema "normalised_locales" do
+      field(:title, :string)
+      translations(:translations, Translations, ["es_MX", :"fr-ca", "es-MX", "en"], [])
+    end
+  end
+
   describe "trans_fields/1" do
     test "returns the declared translatable fields" do
       assert Translate.trans_fields(translates: [:title, :body]) == [:title, :body]
@@ -107,9 +117,42 @@ defmodule Localize.Translate.OptionsTest do
       assert Translate.trans_locales(locales: ["es", "fr"]) == [:es, :fr]
     end
 
+    test "resolves strings, atoms and tags to one CLDR locale each" do
+      {:ok, tag} = Localize.LanguageTag.new("fr-CA")
+
+      assert Translate.trans_locales(locales: ["pt_BR", :pt, "fr_CA", tag, "EN-us"]) ==
+               [:en, :"fr-CA", :pt]
+    end
+
     test "raises for a locale CLDR does not recognise" do
       assert_raise Localize.InvalidLocaleError, fn ->
         Translate.trans_locales(locales: [:definitely_not_a_locale])
+      end
+    end
+
+    test "raises for a value that is not a list" do
+      assert_raise ArgumentError, ~r/expected a list of locales/, fn ->
+        Translate.trans_locales(locales: :en)
+      end
+    end
+  end
+
+  describe "translations/4 locale list" do
+    test "generates one embed per CLDR locale, however the locales are written" do
+      assert NormalisedLocales.Translations.__schema__(:embeds) == [:"es-MX", :"fr-CA"]
+    end
+
+    test "raises when the schema compiles for an entry that is not a locale" do
+      assert_raise Localize.InvalidLocaleError, fn ->
+        defmodule InvalidLocales do
+          use Ecto.Schema
+          use Localize.Translate, translates: [:title]
+
+          schema "invalid_locales" do
+            field(:title, :string)
+            translations(:translations, Translations, ["es", "not a locale"], [])
+          end
+        end
       end
     end
   end
