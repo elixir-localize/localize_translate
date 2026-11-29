@@ -88,7 +88,7 @@ defmodule Localize.Translate.MixProject do
   defp deps do
     [
       {:ecto, "~> 3.0"},
-      {:localize, "~> 1.11"},
+      {:localize, path: "../localize", override: true},
 
       # Optional dependencies
       {:ecto_sql, "~> 3.0", optional: true},

@@ -207,7 +207,7 @@ defmodule Localize.TranslatorTest do
       end)
     end
 
-    test ":locales option accepts LanguageTag values, stored as cldr_locale_id" do
+    test ":locales option accepts LanguageTag values, stored as resolved_locale_id" do
       {:ok, tag} = Localize.LanguageTag.new("en-AU")
       result = Localize.Translate.trans_locales(locales: [:en, tag, :fr])
 

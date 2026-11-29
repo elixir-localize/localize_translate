@@ -35,15 +35,15 @@ defmodule Localize.Translate do
   * **All locale inputs validate.** Atoms (`:en`), strings (`"en"`), and
     `%Localize.LanguageTag{}` structs are accepted anywhere a locale is expected — in
     `:locales`, `translate/N`, `locale_chain/2` and `QueryBuilder.translated/4`. Each
-    value is resolved by `Localize.LanguageTag.new/1` to its `cldr_locale_id` atom, and
-    locales are compared by that atom, so `"pt-br"`, `"pt_BR"` and `:pt` are one
-    locale. Unlike `Localize.validate_locale/1`, this does not negotiate to the locales
-    Localize is configured for. An invalid locale never
-    raises at runtime: `translate/2,3` and `QueryBuilder.translated/4` leave it out of
-    the fallback chain, so it resolves to the next locale or the base value,
-    `locale_chain/2` returns it as an error, and only `translate!/3` raises it. An
-    invalid locale in the `:locales` option or a `translations/4` locale list raises
-    when the schema compiles.
+    value is resolved by `Localize.LanguageTag.new/1` to its `resolved_locale_id` atom,
+    and locales are compared by that atom, so `"pt-br"`, `"pt_BR"` and `:pt` are one
+    locale. That is the locale itself, whatever locales Localize is configured for: a
+    tag from `Localize.validate_locale/1` gives its `resolved_locale_id`, never the
+    configured locale it matched. An invalid locale never raises at runtime:
+    `translate/2,3` and `QueryBuilder.translated/4` leave it out of the fallback chain,
+    so it resolves to the next locale or the base value, `locale_chain/2` returns it as
+    an error, and only `translate!/3` raises it. An invalid locale in the `:locales`
+    option or a `translations/4` locale list raises when the schema compiles.
 
   * **Fallbacks walk the CLDR parent chain.** A locale expands into a fallback chain
     by walking parents (e.g. `:"en-AU"` → `:"en-001"` → `:en`, stopping before the

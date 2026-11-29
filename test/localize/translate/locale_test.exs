@@ -12,7 +12,7 @@ defmodule Localize.Translate.LocaleTest do
       assert Locale.normalise!("en") == :en
     end
 
-    test "LanguageTag unwraps to cldr_locale_id" do
+    test "LanguageTag unwraps to resolved_locale_id" do
       {:ok, tag} = Localize.LanguageTag.new("en-AU")
       assert Locale.normalise!(tag) == :"en-AU"
     end

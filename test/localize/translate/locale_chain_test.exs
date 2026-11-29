@@ -25,6 +25,16 @@ defmodule Localize.Translate.LocaleChainTest do
       end
     end
 
+    test "refuses a parsed tag, which has no resolved locale" do
+      {:ok, parsed} = Localize.LanguageTag.parse("pt-BR")
+
+      assert {:error, %Localize.InvalidLocaleError{}} = Translate.locale_id(parsed)
+    end
+
+    test "refuses a script CLDR has no locale for, which resolves to und" do
+      assert {:error, %Localize.InvalidLocaleError{}} = Translate.locale_id("ru-Latn")
+    end
+
     test "refuses a language CLDR has no data for, which would resolve to und" do
       for value <- ["tlh", "qaa", "und", :und] do
         assert {:error, %Localize.InvalidLocaleError{}} = Translate.locale_id(value),

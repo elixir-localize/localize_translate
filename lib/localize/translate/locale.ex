@@ -3,13 +3,14 @@ defmodule Localize.Translate.Locale do
 
   # Single entry point for locale handling. Every locale value (atom, string, or
   # `Localize.LanguageTag`) is resolved by `Localize.LanguageTag.new/1` to the CLDR
-  # locale it names, its `cldr_locale_id`, and locales are compared by that id only.
+  # locale it names, its `resolved_locale_id`, and locales are compared by that id only.
   # `Localize.Locale.fallback_chain/2` is given only that id, for its CLDR parents.
   # Both are independent of the locales Localize is configured for, so a translation is
   # stored and read under the locale it was given for: with only `en` and `fr`
-  # configured, `pt-BR` is `:pt`, where `Localize.validate_locale/1` would negotiate it
-  # to `:en`. A tag's own `cldr_locale_id` may be such a negotiated one, so a tag is
-  # resolved again from its canonical id.
+  # configured, `pt-BR` is `:pt`, while `Localize.validate_locale/1` matches it to `:en`
+  # (its `matched_locale_id`, which is never read here). A tag gives its own
+  # `resolved_locale_id`, which is never a matched one; a tag without one, such as one
+  # from `Localize.LanguageTag.parse/1`, is not a locale.
   #
   # Locale identifiers are a bounded set defined by CLDR, not free-form keys, so every
   # input is validated. An invalid one is never raised at runtime: `expand/2` returns it
@@ -38,9 +39,7 @@ defmodule Localize.Translate.Locale do
   @doc """
   Validates `locale` and returns the CLDR locale it names, as an atom.
 
-  Raises `Localize.InvalidLocaleError` (or whatever exception
-  `Localize.Locale.fallback_chain/1` returns) if the input cannot be resolved to a CLDR
-  locale.
+  Raises `Localize.InvalidLocaleError` if the input cannot be resolved to a CLDR locale.
   """
   @spec normalise!(input()) :: atom()
   def normalise!(locale) do
@@ -52,8 +51,8 @@ defmodule Localize.Translate.Locale do
 
   @doc """
   Validates `locale` and returns the CLDR locale it names, as an atom: the
-  `cldr_locale_id` `Localize.LanguageTag.new/1` resolves it to, whatever locales
-  Localize is configured for. A tag is resolved again from its canonical id.
+  `resolved_locale_id` `Localize.LanguageTag.new/1` resolves it to, whatever locales
+  Localize is configured for. A tag gives its own `resolved_locale_id`.
 
   Returns `{:ok, locale_id}`, or `{:error, exception}` when `locale` (including `nil`) is
   not a valid locale or resolves to the CLDR root, `und`.
@@ -61,14 +60,20 @@ defmodule Localize.Translate.Locale do
   @spec normalise(input() | nil) :: {:ok, atom()} | {:error, Exception.t()}
   def normalise(locale) do
     case language_tag(locale) do
-      {:ok, %LanguageTag{cldr_locale_id: :und}} -> no_cldr_data(locale)
-      {:ok, %LanguageTag{cldr_locale_id: locale_id}} when is_atom(locale_id) -> {:ok, locale_id}
-      _error -> invalid_locale(locale)
+      {:ok, %LanguageTag{resolved_locale_id: :und}} ->
+        no_cldr_data(locale)
+
+      {:ok, %LanguageTag{resolved_locale_id: locale_id}} when is_atom(locale_id) ->
+        {:ok, locale_id}
+
+      _error ->
+        invalid_locale(locale)
     end
   end
 
-  defp language_tag(%LanguageTag{canonical_locale_id: canonical}) when is_binary(canonical) do
-    LanguageTag.new(canonical)
+  defp language_tag(%LanguageTag{resolved_locale_id: locale_id} = tag)
+       when is_atom(locale_id) and not is_nil(locale_id) do
+    {:ok, tag}
   end
 
   defp language_tag(locale) when is_binary(locale) do

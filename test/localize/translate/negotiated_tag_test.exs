@@ -14,11 +14,15 @@ defmodule Localize.Translate.NegotiatedTagTest do
     end)
   end
 
-  test "resolves a tag again from its canonical id, ignoring a negotiated cldr_locale_id" do
-    {:ok, negotiated} = Localize.validate_locale("pt-BR")
+  test "reads a validated tag's resolved_locale_id, never the configured locale it matched" do
+    {:ok, validated} = Localize.validate_locale("pt-BR")
 
-    assert negotiated.cldr_locale_id == :en
-    assert Translate.locale_id(negotiated) == {:ok, :pt}
-    assert Translate.locale_chain(negotiated) == {:ok, [:pt]}
+    assert validated.matched_locale_id == :en
+    assert Translate.locale_id(validated) == {:ok, :pt}
+    assert Translate.locale_chain(validated) == {:ok, [:pt]}
+  end
+
+  test "resolves a string the configured locales do not hold to its CLDR locale" do
+    assert Translate.locale_id("pt-BR") == {:ok, :pt}
   end
 end

@@ -6,6 +6,12 @@
 
 * `locale_chain/2` returns `{:ok, chain}` or `{:error, exception}`, and resolves `:supported` entries given as strings, atoms or tags, so `supported: ["en", "pt"]` no longer filters every locale out. An invalid locale, `:supported` entry or `:default_locale` is refused rather than dropped.
 
+### Changed
+
+* Depends on localize 1.12, and a locale is the `resolved_locale_id` of its tag, so a tag from `Localize.validate_locale/1` is keyed by the locale itself, never the configured locale it matched.
+
+* A script CLDR has no locale for, such as `ru-Latn`, now resolves to the root `und`, as localize 1.12 resolves it, and is refused.
+
 ### Fixed
 
 * Locales are stored under their CLDR locale id: `Store.Embedded.put_translation/5` resolves the locale (`"es_ES"` is written as `"es"`), `validate_translations/1` refuses a container key in any other form, and `SiblingResource` reads a `"pt_BR"` row as `pt`.
