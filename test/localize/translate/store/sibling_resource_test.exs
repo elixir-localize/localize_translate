@@ -168,6 +168,10 @@ defmodule Localize.Translate.Store.SiblingResourceTest do
         struct!(PageTranslation, page_id: page.id, locale: "ES", title: "Tercer título")
       )
 
+      Repo.insert!(
+        struct!(PageTranslation, page_id: page.id, locale: "es-ES", title: "Cuarto título")
+      )
+
       assert Translate.translate(page, :title, :es) == "Título"
     end
 

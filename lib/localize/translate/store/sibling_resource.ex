@@ -246,11 +246,10 @@ defmodule Localize.Translate.Store.SiblingResource do
   defp container_entry(row, fields, locale_field) do
     locale = Map.get(row, locale_field)
 
-    case Localize.Translate.Locale.normalise(locale) do
-      {:ok, locale_id} ->
-        key = Atom.to_string(locale_id)
+    case Localize.Translate.Locale.stored_key(locale) do
+      {:ok, locale_id, canonical?} ->
         values = Map.new(fields, fn field -> {Atom.to_string(field), Map.get(row, field)} end)
-        [{key, locale == key, values}]
+        [{Atom.to_string(locale_id), canonical?, values}]
 
       {:error, _exception} ->
         []

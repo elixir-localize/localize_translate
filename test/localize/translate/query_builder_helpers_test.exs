@@ -34,8 +34,8 @@ defmodule Localize.Translate.QueryBuilderHelpersTest do
     end
 
     test "returns an empty list when no locale is valid" do
-      assert QueryBuilder.list_to_sql_array("not a locale") == []
-      assert QueryBuilder.list_to_sql_array(nil) == []
+      assert [] = QueryBuilder.list_to_sql_array("not a locale")
+      assert [] = QueryBuilder.list_to_sql_array(nil)
     end
   end
 end

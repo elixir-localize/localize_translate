@@ -214,26 +214,13 @@ defmodule Localize.Translate.Store.Embedded do
 
   # A key reads are able to find is its own CLDR locale id: one in any other form,
   # such as "es_ES", is never looked up, and `validate_translations/1` refuses it.
-  defp readable_locale(key) when is_atom(key) or is_binary(key) do
-    key
-    |> Localize.Translate.Locale.normalise()
-    |> canonical_key(key)
-  end
-
-  defp readable_locale(_key) do
-    []
-  end
-
-  defp canonical_key({:ok, locale_id}, key) do
-    if Atom.to_string(locale_id) == to_string(key) do
-      [locale_id]
-    else
-      []
+  # `Localize.Translate.Locale.stored_key/1` validates the key and compares tags; a
+  # key that is not a valid locale is left out.
+  defp readable_locale(key) do
+    case Localize.Translate.Locale.stored_key(key) do
+      {:ok, locale_id, true} -> [locale_id]
+      _other_form_or_error -> []
     end
-  end
-
-  defp canonical_key({:error, _exception}, _key) do
-    []
   end
 
   # An unknown name has no existing atom, and therefore no translation, so it

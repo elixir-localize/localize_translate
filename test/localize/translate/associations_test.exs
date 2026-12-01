@@ -76,7 +76,7 @@ defmodule Localize.Translate.AssociationsTest do
     end
 
     test "is empty for a plain struct" do
-      assert Note.__trans__(:associations) == []
+      assert [] = Note.__trans__(:associations)
     end
   end
 

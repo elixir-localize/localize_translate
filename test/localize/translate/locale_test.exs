@@ -30,6 +30,49 @@ defmodule Localize.Translate.LocaleTest do
     end
   end
 
+  describe "normalise/1 errors" do
+    test "name a string or an atom as given, as Localize.validate_locale/1 does" do
+      for {locale, name} <- [
+            {"tlh", "tlh"},
+            {:tlh, "tlh"},
+            {:englsh, "englsh"},
+            {"not a locale", "not a locale"},
+            {nil, "nil"},
+            {42, "42"}
+          ] do
+        assert {:error, %Localize.InvalidLocaleError{locale_id: ^name}} =
+                 Locale.normalise(locale),
+               inspect(locale)
+      end
+    end
+  end
+
+  describe "stored_key/1" do
+    test "a key is canonical only when its tag asks for its id's subtags, written as the id" do
+      for {key, locale_id, canonical?} <- [
+            {"es", :es, true},
+            {:es, :es, true},
+            {"fr-CA", :"fr-CA", true},
+            {:"fr-CA", :"fr-CA", true},
+            {"es-ES", :es, false},
+            {:"es-ES", :es, false},
+            {"es_ES", :es, false},
+            {"ES", :es, false},
+            {"en-US", :en, false},
+            {"zh-TW", :"zh-Hant", false},
+            {"iw", :he, false}
+          ] do
+        assert Locale.stored_key(key) == {:ok, locale_id, canonical?}, inspect(key)
+      end
+    end
+
+    test "a key that is not a valid locale is an error, never a raise" do
+      for key <- ["not a locale", "", "tlh", :tlh, :"", nil, 42, %{}, ["es"]] do
+        assert {:error, %Localize.InvalidLocaleError{}} = Locale.stored_key(key), inspect(key)
+      end
+    end
+  end
+
   describe "current/0" do
     test "returns the current Localize locale as a LanguageTag" do
       assert %Localize.LanguageTag{} = Locale.current()
@@ -116,7 +159,7 @@ defmodule Localize.Translate.LocaleTest do
 
     test "returns an empty chain when no locale is valid" do
       for value <- [nil, :xyzabc, "", :"", 42, %{}, [nil, "not a locale"]] do
-        assert Locale.expand_valid(value) == [], inspect(value)
+        assert [] = Locale.expand_valid(value), inspect(value)
       end
     end
 

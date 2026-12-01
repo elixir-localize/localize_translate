@@ -4,7 +4,7 @@ defmodule Localize.Translate do
 
   Although it can be used with any struct **`Localize.Translate` shines when paired with an
   `Ecto.Schema`**. It allows you to keep the translations into a field of the schema and avoids
-  requiring extra tables for translation storage and complex _joins_ when retrieving translations
+  requiring extra tables for translation storage and complex *joins* when retrieving translations
   from the database.
 
   The runtime API lives on `Localize.Translate` itself:
@@ -60,13 +60,14 @@ defmodule Localize.Translate do
 
   When used, `Localize.Translate` accepts the following options:
 
-  * `:translates` (required) - list of the fields that will be translated.
+  * `:translates` (required) — list of the fields that will be translated.
 
-  * `:locales` (optional) - the list of locales for which translations will be stored. Required
-    if you use the `translations/1` macro to auto-generate the embedded schema. Locales are
-    atoms (for example `:en`, `:"en-AU"`).
+  * `:locales` (optional) — the list of locales for which translations will be stored. Required
+    if you use the `translations/1` macro to auto-generate the embedded schema. Each is an
+    atom, a string or a `Localize.LanguageTag` (for example `:en`, `"en-AU"`), resolved to
+    its CLDR locale id when the schema compiles.
 
-  * `:default_locale` (optional) - declares the locale of the base untranslated columns. The
+  * `:default_locale` (optional) — declares the locale of the base untranslated columns. The
     fields in the main schema are considered to be in this locale, and no separate translation
     embed is generated for it. Either a locale, or a `{module, function, arguments}` tuple for
     a default known only at runtime, such as the language of the site a record belongs to. The
@@ -75,8 +76,12 @@ defmodule Localize.Translate do
     `default_locale/1`. With a function, every locale in `:locales` gets an embed, so keep the
     default locale's text in the base fields, not in the container.
 
-  * `:container` (optional) - the name of the field that holds the translations. Defaults to
+  * `:container` (optional) — the name of the field that holds the translations. Defaults to
     `:translations`.
+
+  * `:store` (optional) — the `Localize.Translate.Store` that reads and writes the
+    translations, as a module or a `{module, options}` tuple. Defaults to
+    `Localize.Translate.Store.Embedded`.
 
   ### Structured translations
 
@@ -135,17 +140,17 @@ defmodule Localize.Translate do
   translatable module some other way, such as a framework extension, generates it with
   `reflection/1`.
 
-  * `__trans__(:fields)` - Returns the list of translatable fields.
+  * `__trans__(:fields)` — Returns the list of translatable fields.
 
-  * `__trans__(:container)` - Returns the name of the translation container.
+  * `__trans__(:container)` — Returns the name of the translation container.
 
-  * `__trans__(:locales)` - Returns the configured locales (or `nil` if not given).
+  * `__trans__(:locales)` — Returns the configured locales (or `nil` if not given).
 
-  * `__trans__(:default_locale)` - Returns the `:default_locale` option as given: a locale, a
+  * `__trans__(:default_locale)` — Returns the `:default_locale` option as given: a locale, a
     `{module, function, arguments}` tuple, or `nil`. `default_locale/1` resolves it. The fields
     in the main schema are considered to be in this locale.
 
-  * `__trans__(:associations)` - Returns the fields that hold related records, which
+  * `__trans__(:associations)` — Returns the fields that hold related records, which
     `translate/2` translates too. For an Ecto schema these are its associations and
     embeds. A module that defines `__trans__/1` itself, such as one built by a data layer
     other than Ecto, answers with its own list.
@@ -648,12 +653,17 @@ defmodule Localize.Translate do
   end
 
   # A function default is known only at runtime, so no locale's embed can be left out.
+  # A literal default is resolved as the `:locales` are, so `"en"` or `:"en-US"` leaves
+  # out the `:en` embed; one that is not a valid locale leaves out none.
   defp literal_default_locale({_module, _function, _arguments}) do
     nil
   end
 
   defp literal_default_locale(default_locale) do
-    default_locale
+    case Localize.Translate.Locale.normalise(default_locale) do
+      {:ok, locale_id} -> locale_id
+      {:error, _exception} -> nil
+    end
   end
 
   defp fields_schema(fields_module, fields) do
@@ -752,9 +762,9 @@ defmodule Localize.Translate do
   @doc """
   Translates a whole struct into the current locale.
 
-  Equivalent to `translate(translatable, locale)` with `locale` resolved from
-  `Localize.get_locale/0` when the optional `:localize` dependency is loaded, falling back
-  to the schema's `:default_locale` otherwise.
+  Equivalent to `translate(translatable, locale)` with `locale` taken from
+  `Localize.get_locale/0` and expanded through its CLDR parent chain, so a missing
+  translation falls back to the base fields.
 
   ### Arguments
 
@@ -795,14 +805,14 @@ defmodule Localize.Translate do
 
   * `translatable` is a struct that uses `Localize.Translate`.
 
-  * `locale_or_field` is one of:
+  * `locale_or_field` is one of the following. Every locale is expanded into a fallback
+    chain by walking its CLDR parent chain.
 
     * an atom or string locale (e.g. `:es`, `"fr"`),
 
     * a list of locales acting as a fallback chain,
 
-    * a `%Localize.LanguageTag{}` — when the optional `:localize` dependency is loaded,
-      expanded into a fallback chain by walking the CLDR parent chain, or
+    * a `%Localize.LanguageTag{}`, or
 
     * an atom field name — translates a single field using the current locale (see
       `translate/3`).
@@ -816,11 +826,17 @@ defmodule Localize.Translate do
 
   ### Examples
 
-      # Translate the entire article into Spanish
-      Localize.Translate.translate(article, :es)
-
-      # Fallback chain — Deutsch missing, Spanish wins
-      Localize.Translate.translate(article, [:de, :es])
+      iex> comment =
+      ...>   struct!(Localize.Translate.Comment,
+      ...>     comment: "Hello",
+      ...>     transcriptions: %{"es" => %{"comment" => "Hola"}}
+      ...>   )
+      iex> Localize.Translate.translate(comment, :es).comment
+      "Hola"
+      iex> Localize.Translate.translate(comment, [:de, :es]).comment
+      "Hola"
+      iex> Localize.Translate.translate(comment, :fr).comment
+      "Hello"
 
   """
   @spec translate(translatable(), locale_list() | field() | struct()) ::
@@ -872,10 +888,11 @@ defmodule Localize.Translate do
     for any locale in the chain. The chain is filtered to the schema's `:locales`, with
     its default locale kept, as `QueryBuilder.translated/4` filters it, so a stored
     locale the schema does not list is not read. A `nil` translation counts as missing,
-    so the chain moves on to its next locale. A locale that is not valid, including `nil`, is left out of the
-    chain rather than raised on, so a locale taken from a request is safe to pass. A
-    store that returns `{:error, exception}`, one that could not answer, stops the chain
-    and the base value is returned; use `translate!/3` to have that raised.
+    so the chain moves on to its next locale. A locale that is not valid, including
+    `nil`, is left out of the chain rather than raised on, so a locale taken from a
+    request is safe to pass. A store that returns `{:error, exception}`, one that could
+    not answer, stops the chain and the base value is returned; use `translate!/3` to
+    have that raised.
 
   * The base value of a field that is not declared translatable, or `nil` for a field the
     struct does not have or a value that is not a struct. A string field name never
@@ -883,17 +900,22 @@ defmodule Localize.Translate do
 
   ### Examples
 
-      # Spanish title
-      Localize.Translate.translate(article, :title, :es)
-
-      # Unknown locale falls back to the base column
-      Localize.Translate.translate(article, :title, :de)
-
-      # Fallback chain
-      Localize.Translate.translate(article, :title, [:de, :es])
-
-      # A field that is not translatable is its base value
-      Localize.Translate.translate(article, :id, :es)
+      iex> comment =
+      ...>   struct!(Localize.Translate.Comment,
+      ...>     id: 1,
+      ...>     comment: "Hello",
+      ...>     transcriptions: %{"es" => %{"comment" => "Hola"}}
+      ...>   )
+      iex> Localize.Translate.translate(comment, :comment, :es)
+      "Hola"
+      iex> Localize.Translate.translate(comment, :comment, :fr)
+      "Hello"
+      iex> Localize.Translate.translate(comment, "comment", [:fr, :es])
+      "Hola"
+      iex> Localize.Translate.translate(comment, :comment, "not a locale")
+      "Hello"
+      iex> Localize.Translate.translate(comment, :id, :es)
+      1
 
   """
   @spec translate(translatable(), field() | String.t(), locale_list() | struct()) :: any()
@@ -948,8 +970,15 @@ defmodule Localize.Translate do
 
   ### Examples
 
-      Localize.Translate.translate!(article, :title, :de)
-      ** (RuntimeError) translation doesn't exist for field ':title' in locale :de
+      iex> comment =
+      ...>   struct!(Localize.Translate.Comment,
+      ...>     comment: "Hello",
+      ...>     transcriptions: %{"es" => %{"comment" => "Hola"}}
+      ...>   )
+      iex> Localize.Translate.translate!(comment, :comment, :es)
+      "Hola"
+      iex> Localize.Translate.translate!(comment, :comment, :fr)
+      ** (RuntimeError) translation doesn't exist for field ':comment' in locale :fr
 
   """
   @spec translate!(translatable(), field() | String.t(), locale_list() | struct()) :: any()
@@ -1221,8 +1250,7 @@ defmodule Localize.Translate do
     hold text for its default locale, or, for a map container, for a locale that is not
     valid or not in the schema's `:locales`, or under a key that is not its CLDR locale
     id (`"es_ES"` or `"FR"` where reads look up `"es"` and `"fr"`). A changeset for a
-    schema that does not use
-    `Localize.Translate` is returned unchanged.
+    schema that does not use `Localize.Translate` is returned unchanged.
 
   ### Examples
 
@@ -1274,12 +1302,15 @@ defmodule Localize.Translate do
 
   defp container_error(locales, default_locale, supported) do
     Enum.find_value(locales, fn locale ->
-      case locale_id(locale) do
-        {:ok, ^default_locale} ->
+      case Localize.Translate.Locale.stored_key(locale) do
+        {:ok, ^default_locale, _canonical?} ->
           "holds a translation for #{default_locale}, the default locale, whose text belongs in the base fields"
 
-        {:ok, locale_id} ->
-          key_error(locale, locale_id) || unsupported_error(locale_id, supported)
+        {:ok, locale_id, true} ->
+          unsupported_error(locale_id, supported)
+
+        {:ok, locale_id, false} ->
+          key_error(locale, locale_id)
 
         {:error, _exception} ->
           "holds translations for #{inspect(locale)}, which is not a valid locale"
@@ -1290,9 +1321,7 @@ defmodule Localize.Translate do
   # Reads look a locale up under its CLDR locale id, so a key in any other form, such
   # as "es_ES" or "FR", holds translations no read finds.
   defp key_error(locale, locale_id) do
-    if to_string(locale) != Atom.to_string(locale_id) do
-      "holds translations under #{inspect(locale)}, which no read finds: store them under #{inspect(Atom.to_string(locale_id))}"
-    end
+    "holds translations under #{inspect(locale)}, which no read finds: store them under #{inspect(Atom.to_string(locale_id))}"
   end
 
   defp unsupported_error(locale_id, supported) when is_list(supported) do

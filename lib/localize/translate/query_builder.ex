@@ -1,9 +1,18 @@
 if Code.ensure_loaded?(Ecto.Adapters.SQL) do
   defmodule Localize.Translate.QueryBuilder do
     @moduledoc """
-    Provides helpers for filtering translations in `Ecto.Queries`.
+    Provides macros that read translated values in an `Ecto.Query`.
 
-    This module requires `Ecto.SQL` to be available during the compilation.
+    * `translated/4` returns a translated field, or a whole locale's translations, as a
+      SQL fragment for use in any query clause, walking the CLDR fallback chain in SQL.
+
+    * `translated_as/4` returns a translated field aliased to the base column's name, for
+      use in a `select` clause.
+
+    Both read the translation container in SQL, so the schema's store must be queryable,
+    as `Localize.Translate.Store.Embedded` is. This module requires `Ecto.SQL` to be
+    available during the compilation.
+
     """
 
     # Every query has one shape, whether its locale is a literal, a `LanguageTag` or
@@ -97,8 +106,9 @@ if Code.ensure_loaded?(Ecto.Adapters.SQL) do
     A `fragment/1` AST suitable for use in `Ecto.Query` clauses. For a field, the fragment
     is the first non-null value in the chain, where a locale's value is its translation, or
     the base column for the default locale, and the base column when no locale has one. A
-    `NULL` translation counts as missing, as it does in `Localize.Translate.translate/3`. For a whole record, it is the first locale's translations, or
-    `NULL` when no locale in the chain has any.
+    `NULL` translation counts as missing, as it does in `Localize.Translate.translate/3`.
+    For a whole record, it is the first locale's translations, or `NULL` when no locale in
+    the chain has any.
 
     The chain is passed as one array parameter and its first four locales are read with
     plain expressions, which is as fast as a hand-written `jsonb` expression; a longer

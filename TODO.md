@@ -4,7 +4,7 @@ Work planned for `localize_translate`; shipped changes are in the [CHANGELOG](CH
 
 ## Blocked
 
-* [ ] **Depend on localize ~> 1.12 from hex** — `mix.exs` points at `../localize` while 1.12 is unreleased; replace the path dependency with `{:localize, "~> 1.12"}`, run `mix deps.unlock --unused`, and release 0.6.0. Blocked on localize ~> 1.12.
+* [ ] **Lock localize 1.12 from hex and release 0.6.0** — `mix.exs` requires `{:localize, "~> 1.12"}` while `mix.lock` still holds 1.11.0; once 1.12 is on hex, run `mix deps.update localize`, let CI pass, and release 0.6.0. Blocked on localize ~> 1.12.
 
 ## Done
 

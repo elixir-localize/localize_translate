@@ -163,12 +163,29 @@ defmodule Localize.Translate.Store.EmbeddedTest do
       assert Embedded.locales(article, []) == [:de]
     end
 
+    test "compares keys in every spelling of a locale as tags, and skips invalid keys" do
+      translations = %{
+        "es" => %{"title" => "Título"},
+        "es-ES" => %{"title" => "Título de España"},
+        "es_ES" => %{"title" => "Otro título"},
+        "ES" => %{"title" => "Tercer título"},
+        "not a locale" => %{"title" => "x"},
+        "tlh" => %{"title" => "y"}
+      }
+
+      article = struct!(Article, title: "Title", translations: translations)
+
+      assert Embedded.locales(article, []) == [:es]
+      assert Localize.Translate.translate(article, :title, :es) == "Título"
+      assert Localize.Translate.translate(article, :title, "es-ES") == "Título"
+    end
+
     test "returns an empty list when the container is nil" do
-      assert Embedded.locales(struct!(Article, translations: nil), []) == []
+      assert [] = Embedded.locales(struct!(Article, translations: nil), [])
     end
 
     test "returns an empty list when the container is empty" do
-      assert Embedded.locales(struct!(Article, translations: %{}), []) == []
+      assert [] = Embedded.locales(struct!(Article, translations: %{}), [])
     end
   end
 
@@ -209,7 +226,7 @@ defmodule Localize.Translate.Store.EmbeddedTest do
 
     test "locales/2 is empty for a container that is not a map" do
       for translations <- ["garbage", 42, [1]] do
-        assert Embedded.locales(struct!(Article, translations: translations), []) == [],
+        assert [] = Embedded.locales(struct!(Article, translations: translations), []),
                inspect(translations)
       end
     end

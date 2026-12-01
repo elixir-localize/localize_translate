@@ -619,12 +619,13 @@ defmodule Localize.Translate.QueryBuilderTest do
       %{id: id} = Repo.insert!(struct!(Comment, comment: nil, transcriptions: %{}))
       locales = [:en, :fr]
 
-      assert Repo.one(
-               from(c in Comment,
-                 where: c.id == ^id,
-                 select: translated(Comment, c.comment, locales)
-               )
-             ) == nil
+      query =
+        from(c in Comment,
+          where: c.id == ^id,
+          select: translated(Comment, c.comment, locales)
+        )
+
+      assert is_nil(Repo.one(query))
     end
   end
 

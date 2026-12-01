@@ -130,7 +130,7 @@ First check that nothing else in your application calls the function, such as a 
 grep -rn "translate_field" lib priv
 ```
 
-Then drop both functions in a migration. Use these signatures: the `down/0` that `mix localize.translate.gen.translate_function` generated in 0.2 and 0.3 names signatures without the `record` argument, so rolling that migration back drops nothing.
+Then drop both functions in a migration. Use these signatures: the `down/0` that `mix localize.translate.gen.translate_function` generated before 0.6 names signatures without the `record` argument, so rolling that migration back drops nothing.
 
 ```elixir
 defmodule MyApp.Repo.Migrations.DropTranslateField do

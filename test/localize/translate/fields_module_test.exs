@@ -206,7 +206,7 @@ defmodule Localize.Translate.FieldsModuleTest do
       assert Repo.all(query) == [flyer.id]
 
       query = from(f in Flyer, where: translated(Flyer, f.title, :es) == "Ana", select: f.id)
-      assert Repo.all(query) == []
+      assert [] = Repo.all(query)
     end
 
     test "the query builder falls back to the base column", %{flyer: flyer} do

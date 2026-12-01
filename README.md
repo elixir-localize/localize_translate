@@ -31,7 +31,7 @@ Add `localize_translate` to your list of dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:localize_translate, "~> 0.6"}
+    {:localize_translate, "~> 0.6.0"}
   ]
 end
 ```
@@ -137,39 +137,61 @@ end
 The schema's own changeset casts the translations field, and names the locales that take input:
 
 ```elixir
-  def changeset(article, params \\ %{}) do
-    article
-    |> cast(params, [:title, :body])
-    |> cast_embed(:translations, with: &translations_changeset/2)
-    |> validate_required([:title, :body])
-  end
+def changeset(article, params \\ %{}) do
+  article
+  |> cast(params, [:title, :body])
+  |> cast_embed(:translations, with: &translations_changeset/2)
+  |> validate_required([:title, :body])
+end
 
-  defp translations_changeset(translations, params) do
-    translations
-    |> cast(params, [])
-    |> cast_embed(:es)
-    |> cast_embed(:fr)
-  end
+defp translations_changeset(translations, params) do
+  translations
+  |> cast(params, [])
+  |> cast_embed(:es)
+  |> cast_embed(:fr)
 end
 ```
 
 ### Read and query translations
 
-After the schema is configured, use `Localize.Translate.translate/2,3` to fetch translations and `Localize.Translate.QueryBuilder` to query them:
+After the schema is configured, use `Localize.Translate.translate/2,3` to fetch translations and `Localize.Translate.QueryBuilder` to query them. Given an article saved with a Spanish translation and no French one:
 
 ```elixir
-# Translate a single field, with fallback chain
-Localize.Translate.translate(article, :title, [:de, :es])
-
-# Translate the whole struct (and its embeds/associations) into Spanish
-Localize.Translate.translate(article, :es)
-
-# Filter on a translation in a query
-from a in Article,
-  where: translated(Article, a.title, :fr) == "Elixir"
+iex> spanish = struct!(MyApp.Article.Translations.Fields, title: "Hola mundo", body: "Primer artículo")
+iex> article =
+...>   MyApp.Repo.insert!(
+...>     struct!(MyApp.Article,
+...>       title: "Hello world",
+...>       body: "First article",
+...>       translations: struct!(MyApp.Article.Translations, es: spanish)
+...>     )
+...>   )
+iex> Localize.Translate.translate(article, :title, [:de, :es])
+"Hola mundo"
+iex> Localize.Translate.translate(article, :es).body
+"Primer artículo"
+iex> Localize.Translate.translate(article, :title, :fr)
+"Hello world"
+iex> import Ecto.Query
+iex> import Localize.Translate.QueryBuilder
+iex> query =
+...>   from a in MyApp.Article,
+...>     where: translated(MyApp.Article, a.title, :es) == "Hola mundo",
+...>     select: a.title
+iex> MyApp.Repo.all(query)
+["Hello world"]
 ```
 
-Locales are validated with `Localize.validate_locale/1`, so atoms (`:en`), strings (`"en"`) and `Localize.LanguageTag` structs are all accepted. Fallback chains follow CLDR parent locales automatically — for example, `Localize.Translate.translate(article, :title, Localize.LanguageTag.new!("en-AU"))` walks `:"en-AU"` → `:"en-001"` → `:en`.
+A single field is read through a fallback chain, the whole struct (and its translatable embeds and associations) is translated at once, a locale with no translation falls back to the base column, and a query filters on the translated value in SQL.
+
+Each locale is resolved by `Localize.LanguageTag.new/1` to the CLDR locale it names, whatever locales Localize is configured for, so atoms (`:en`), strings (`"en"`) and `Localize.LanguageTag` structs are all accepted. Fallback chains follow CLDR parent locales automatically:
+
+```elixir
+iex> Localize.Translate.locale_chain(Localize.LanguageTag.new!("en-AU"))
+{:ok, [:"en-AU", :"en-001", :en]}
+iex> Localize.Translate.translate(article, :title, Localize.LanguageTag.new!("en-AU"))
+"Hello world"
+```
 
 ## Per-locale state
 
@@ -218,6 +240,10 @@ Translations are read through a store, declared per schema. `Localize.Translate.
 
 Both implement `Localize.Translate.Store`, so `translate/2,3` behaves identically either way, and a custom store — ETS, a file, a translation service — only has to implement that behaviour.
 
+## Attribution
+
+`localize_translate` derives from [trans](https://github.com/crbelaus/trans) by [@crbelaus](https://github.com/crbelaus) and its CLDR-integrated fork [ex_cldr_trans](https://github.com/elixir-cldr/cldr_trans). It is the continuation of that work within the `localize` ecosystem, built on [`:localize`](https://hex.pm/packages/localize) for CLDR-aware locale validation and parent-chain fallback.
+
 ## Documentation
 
 * **[Building translatable database systems](https://hexdocs.pm/localize_translate/translatable_database_systems.html)** — the design choices and the step-by-step setup, from the migration to forms, queries and tests.
@@ -227,10 +253,6 @@ Both implement `Localize.Translate.Store`, so `translate/2,3` behaves identicall
 * **[Changelog](https://hexdocs.pm/localize_translate/changelog.html)** — what changed in each release.
 
 The full documentation is on [HexDocs](https://hexdocs.pm/localize_translate).
-
-## Attribution
-
-`localize_translate` derives from [trans](https://github.com/crbelaus/trans) by [@crbelaus](https://github.com/crbelaus) and its CLDR-integrated fork [ex_cldr_trans](https://github.com/elixir-cldr/cldr_trans). It is the continuation of that work within the `localize` ecosystem, built on [`:localize`](https://hex.pm/packages/localize) for CLDR-aware locale validation and parent-chain fallback.
 
 ## License
 

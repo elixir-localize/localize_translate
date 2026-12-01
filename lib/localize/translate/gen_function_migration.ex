@@ -46,8 +46,8 @@ if Code.ensure_loaded?(Ecto.Adapters.SQL) do
 
         content =
           assigns
-          |> migration_template
-          |> format_string!
+          |> migration_template()
+          |> format_string!()
 
         create_file(file, content)
 
@@ -172,8 +172,8 @@ if Code.ensure_loaded?(Ecto.Adapters.SQL) do
         end
 
         def down do
-          execute "DROP FUNCTION IF EXISTS public.translate_field(container varchar, field varchar, default_locale varchar, locales varchar[])"
-          execute "DROP FUNCTION IF EXISTS public.translate_field(container varchar, default_locale varchar, locales varchar[])"
+          execute "DROP FUNCTION IF EXISTS public.translate_field(record, varchar, varchar, varchar, varchar[])"
+          execute "DROP FUNCTION IF EXISTS public.translate_field(record, varchar, varchar, varchar[])"
         end
       end
     |)

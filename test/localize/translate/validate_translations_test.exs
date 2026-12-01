@@ -173,6 +173,10 @@ defmodule Localize.Translate.ValidateTranslationsTest do
         assert check.(%{key => %{"title" => "Hola"}}) =~ ~s(store them under "es"), inspect(key)
       end
 
+      for key <- ["not a locale", "tlh", ""] do
+        assert check.(%{key => %{"title" => "Hola"}}) =~ "not a valid locale", inspect(key)
+      end
+
       assert is_nil(check.(%{"es" => %{"title" => "Hola"}}))
       assert is_nil(check.(%{es: %{title: "Hola"}}))
     end

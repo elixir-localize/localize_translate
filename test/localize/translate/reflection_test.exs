@@ -41,8 +41,8 @@ defmodule Localize.Translate.ReflectionTest do
       assert is_nil(Note.__trans__(:locales))
       assert Note.__trans__(:default_locale) == :en
       assert Note.__trans__(:store) == Localize.Translate.Store.Embedded
-      assert Note.__trans__(:store_options) == []
-      assert Note.__trans__(:associations) == []
+      assert [] = Note.__trans__(:store_options)
+      assert [] = Note.__trans__(:associations)
     end
 
     test "makes the module translatable" do

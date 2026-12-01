@@ -88,8 +88,14 @@ defmodule Localize.Translate.Locale do
     :error
   end
 
+  # The locale is named as given, as `Localize.validate_locale/1` names it: a string or
+  # an atom as its text, anything else inspected.
   defp invalid_locale(locale) when is_binary(locale) do
     {:error, Localize.InvalidLocaleError.exception(locale_id: locale)}
+  end
+
+  defp invalid_locale(locale) when is_atom(locale) and not is_nil(locale) do
+    {:error, Localize.InvalidLocaleError.exception(locale_id: Atom.to_string(locale))}
   end
 
   defp invalid_locale(locale) do
@@ -155,7 +161,60 @@ defmodule Localize.Translate.Locale do
   # Every such locale would share that one key, so it is not a locale translations can
   # be stored or read under.
   defp no_cldr_data(locale) do
-    {:error, Localize.InvalidLocaleError.exception(locale_id: inspect(locale))}
+    invalid_locale(locale)
+  end
+
+  @doc """
+  Validates a key a translation container stores translations under, and reports
+  whether it is the key reads look the locale up under.
+
+  The key and its locale's CLDR id are each made a tag with `Localize.LanguageTag.new/1`
+  and compared by their requested subtags, so `"es_ES"`, `"es-ES"` and `"en-US"` name
+  another request than `:es` and `:en`. A key with the same subtags is then checked
+  against the id's tag written with `Localize.LanguageTag.to_string/1`.
+
+  Returns `{:ok, locale_id, canonical?}`, or `{:error, exception}` when the key is not
+  a valid locale or resolves to the CLDR root, `und`.
+  """
+  @spec stored_key(term()) :: {:ok, atom(), boolean()} | {:error, Exception.t()}
+  def stored_key(key) when is_binary(key) or (is_atom(key) and not is_nil(key)) do
+    case language_tag(key) do
+      {:ok, %LanguageTag{resolved_locale_id: locale_id} = key_tag}
+      when is_atom(locale_id) and locale_id not in [nil, :und] ->
+        {:ok, locale_id, canonical_key?(key, key_tag, locale_id)}
+
+      _error ->
+        invalid_locale(key)
+    end
+  end
+
+  def stored_key(key) do
+    invalid_locale(key)
+  end
+
+  defp canonical_key?(key, key_tag, locale_id) do
+    case same_request(key_tag, locale_id) do
+      {:ok, %LanguageTag{} = id_tag} -> written_as?(key, id_tag)
+      _other_request_or_error -> false
+    end
+  end
+
+  # The id's tag when the key's tag asks for the same subtags, so `"es-ES"` is another
+  # request than `:es` although both resolve to `:es`.
+  defp same_request(key_tag, locale_id) do
+    with {:ok, id_tag} <- LanguageTag.new(Atom.to_string(locale_id)),
+         {:ok, subtags} <- LanguageTag.requested_subtags(key_tag),
+         {:ok, ^subtags} <- LanguageTag.requested_subtags(id_tag) do
+      {:ok, id_tag}
+    end
+  end
+
+  # The one place a locale is compared as text, at the storage boundary: a jsonb
+  # container is read in SQL by the exact text of its key (`translations->'es'`), and
+  # tags cannot see letter case or an alias (`"ES"` and `"iw"` make the same tags as
+  # `"es"` and `"he"`), so a key reads find is the id's tag written out.
+  defp written_as?(key, id_tag) do
+    to_string(key) == LanguageTag.to_string(id_tag)
   end
 
   @doc """

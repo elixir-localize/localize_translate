@@ -150,6 +150,40 @@ defmodule Localize.Translate.DefaultLocaleTest do
       assert Module.concat(article, Translations).__schema__(:embeds) == [:en, :fr]
     end
 
+    test "translations/1 leaves out a literal default locale given in any form" do
+      for {name, default_locale} <- [
+            {StringDefaultArticle, "en"},
+            {RegionDefaultArticle, :"en-US"},
+            {PosixDefaultArticle, "en_US"},
+            {AtomDefaultArticle, :en}
+          ] do
+        module =
+          quote do
+            defmodule unquote(name) do
+              use Ecto.Schema
+
+              use Localize.Translate,
+                translates: [:title],
+                locales: [:en, :fr],
+                default_locale: unquote(default_locale)
+
+              schema "articles" do
+                field(:title, :string)
+                translations(:translations)
+              end
+            end
+          end
+
+        {article, _bytecode} =
+          module
+          |> Code.compile_quoted()
+          |> List.keyfind(name, 0)
+
+        assert Module.concat(article, Translations).__schema__(:embeds) == [:fr],
+               inspect(default_locale)
+      end
+    end
+
     test "rejects an option that is neither a locale nor a function tuple" do
       module =
         quote do

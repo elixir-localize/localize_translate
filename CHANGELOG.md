@@ -6,11 +6,13 @@
 
 * `locale_chain/2` returns `{:ok, chain}` or `{:error, exception}`, and resolves `:supported` entries given as strings, atoms or tags, so `supported: ["en", "pt"]` no longer filters every locale out. An invalid locale, `:supported` entry or `:default_locale` is refused rather than dropped.
 
+* A script CLDR has no locale for, such as `ru-Latn`, now resolves to the root `und`, as localize 1.12 resolves it, and is refused, so it no longer compiles in `:locales`.
+
 ### Changed
 
 * Depends on localize 1.12, and a locale is the `resolved_locale_id` of its tag, so a tag from `Localize.validate_locale/1` is keyed by the locale itself, never the configured locale it matched.
 
-* A script CLDR has no locale for, such as `ru-Latn`, now resolves to the root `und`, as localize 1.12 resolves it, and is refused.
+* An invalid locale error names a string or an atom as given (`"tlh"`, not `"\"tlh\""` or `":tlh"`), as `Localize.validate_locale/1` does.
 
 ### Fixed
 
@@ -19,6 +21,10 @@
 * A map container with atom keys, as a cast changeset holds it, is read by `translate/2,3`, and `Store.Embedded.locales/2` lists only keys reads find.
 
 * A `translations/4` locale list is resolved to CLDR locales when the schema compiles, as `:locales` is, so `["es_MX"]` generates an `:"es-MX"` embed; `translate!/3` raises for a locale that resolves to the CLDR root `und`.
+
+* A literal `:default_locale` written other than as its CLDR locale id atom, such as `"en"` or `:"en-US"`, no longer gets an embed generated for it by `translations/1`.
+
+* The `down/0` of the migration `mix localize.translate.gen.translate_function` generates names the functions' real signatures, so rolling it back drops them.
 
 ## [v0.5.0] — 2026-11-28
 

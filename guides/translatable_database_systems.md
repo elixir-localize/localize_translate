@@ -6,7 +6,7 @@ This guide walks through the design choices and step-by-step setup involved in a
 
 The traditional pattern for multilingual content uses a side table per translatable schema:
 
-```
+```text
 articles                    articles_translations
  id  title  body             id  article_id  locale  title  body
 ```
@@ -15,7 +15,7 @@ Every read joins both tables, every write touches both, and every new translatab
 
 Modern PostgreSQL handles JSONB natively, so an alternative is to keep the translations on the original row:
 
-```
+```text
 articles
  id  title           body            translations
                                      {"es": {"title": "...", "body": "..."},
@@ -142,11 +142,20 @@ Three pieces of magic are happening here:
 After compilation, `MyApp.Article` exposes:
 
 ```elixir
-MyApp.Article.__trans__(:fields)         #=> [:title, :body]
-MyApp.Article.__trans__(:locales)        #=> [:en, :es, :fr]
-MyApp.Article.__trans__(:default_locale) #=> :en
-MyApp.Article.__trans__(:container)      #=> :translations
-MyApp.Article.__trans__(:associations)   #=> [:translations]
+iex> MyApp.Article.__trans__(:fields)
+[:title, :body]
+
+iex> MyApp.Article.__trans__(:locales)
+[:en, :es, :fr]
+
+iex> MyApp.Article.__trans__(:default_locale)
+:en
+
+iex> MyApp.Article.__trans__(:container)
+:translations
+
+iex> MyApp.Article.__trans__(:associations)
+[:translations]
 ```
 
 These are used internally by `translate/2,3` and `QueryBuilder`, but they're public — feel free to drive UI off them (e.g. iterate the locale list to render input fields).
@@ -157,26 +166,33 @@ Translations are ordinary Ecto changesets all the way down. A controller action 
 
 ```elixir
 def update(conn, %{"id" => id, "article" => params}) do
-  article = Articles.get!(id)
+  changeset = Article.changeset(Articles.get!(id), params)
 
-  case article |> Article.changeset(params) |> Repo.update() do
+  case Repo.update(changeset) do
     {:ok, article} -> ...
     {:error, changeset} -> ...
   end
 end
 ```
 
-The `params` shape mirrors the schema:
+The `params` shape mirrors the schema. The rest of this guide reads and queries the article these params create:
 
 ```elixir
-%{
-  "title" => "How to write a spell-checker",
-  "body" => "Suppose we want to ...",
-  "translations" => %{
-    "es" => %{"title" => "Cómo escribir un corrector ortográfico", "body" => "..."},
-    "fr" => %{"title" => "Comment écrire un correcteur orthographique", "body" => "..."}
-  }
-}
+iex> alias MyApp.{Article, Repo}
+iex> params = %{
+...>   "title" => "How to write a spell-checker",
+...>   "body" => "Suppose we want to ...",
+...>   "translations" => %{
+...>     "es" => %{"title" => "Cómo escribir un corrector ortográfico", "body" => "..."},
+...>     "fr" => %{"title" => "Comment écrire un correcteur orthographique", "body" => "..."}
+...>   }
+...> }
+iex> changeset = Article.changeset(struct!(Article), params)
+iex> changeset.valid?
+true
+iex> article = Repo.insert!(changeset)
+iex> article.translations.es.title
+"Cómo escribir un corrector ortográfico"
 ```
 
 For Phoenix forms, `<.inputs_for field={@form[:translations]}>` followed by another `<.inputs_for>` for each locale gives you the right nesting. Writing a per-locale partial keeps the template tidy.
@@ -186,28 +202,25 @@ For Phoenix forms, `<.inputs_for field={@form[:translations]}>` followed by anot
 `Localize.Translate.translate/2,3` is the read side. It looks up a value in the JSON for the requested locale, falls back to the base column if the locale has no entry, and accepts an explicit fallback chain when you want graceful degradation.
 
 ```elixir
-import Localize.Translate, only: [translate: 2, translate: 3, translate!: 3]
+iex> import Localize.Translate, only: [translate: 1, translate: 2, translate: 3, translate!: 3]
 
-# Single field
-translate(article, :title, :fr)
-#=> "Comment écrire un correcteur orthographique"
+iex> translate(article, :title, :fr)
+"Comment écrire un correcteur orthographique"
 
-# Missing locale falls back to the base column
-translate(article, :title, :de)
-#=> "How to write a spell-checker"
+iex> translate(article, :title, :de)
+"How to write a spell-checker"
 
-# Explicit fallback chain — try each in order
-translate(article, :title, [:de, :es, :en])
-#=> "Cómo escribir un corrector ortográfico"
+iex> translate(article, :title, [:de, :es, :en])
+"Cómo escribir un corrector ortográfico"
 
-# Whole struct, fields replaced in-place
-translate(article, :fr).title
-#=> "Comment écrire un correcteur orthographique"
+iex> translate(article, :fr).title
+"Comment écrire un correcteur orthographique"
 
-# Strict variant — raise instead of falling back
-translate!(article, :title, :de)
-#=> ** (RuntimeError) translation doesn't exist for field ':title' in locale :de
+iex> translate!(article, :title, :de)
+** (RuntimeError) translation doesn't exist for field ':title' in locale :de
 ```
+
+In order: a single field; a missing locale falling back to the base column; an explicit fallback chain, tried in order; the whole struct, with its fields replaced; and the strict variant, which raises instead of falling back.
 
 `translate/2` (whole struct) is recursive: it traverses the fields `__trans__(:associations)` names (an Ecto schema's associations and embeds), translating every child that is itself translatable. Anything else is left alone, including unloaded associations (`%Ecto.Association.NotLoaded{}`), so it's safe to call before `Repo.preload/2`.
 
@@ -218,13 +231,13 @@ The current locale is Localize's: `Localize.get_locale/0`, set for the calling p
 `translate/1`, and `translate/2` given a field name, read it and walk its CLDR parent chain:
 
 ```elixir
-Localize.put_locale(:fr)
+iex> Localize.put_locale(:fr)
 
-translate(article).title
-#=> "Comment écrire un correcteur orthographique"
+iex> translate(article).title
+"Comment écrire un correcteur orthographique"
 
-translate(article, :title)
-#=> "Comment écrire un correcteur orthographique"
+iex> translate(article, :title)
+"Comment écrire un correcteur orthographique"
 ```
 
 Every other read takes an explicit locale, so code that resolves the locale some other way, from a user preference say, passes it in: `translate(article, :title, user.locale)`.
@@ -237,12 +250,18 @@ Whether the locale is a literal, a `Localize.LanguageTag` or any other runtime v
 
 **A field:**
 
-```elixir
-import Localize.Translate.QueryBuilder
-import Ecto.Query
+Beside the article from Step 4, save a second one with only a base title:
 
-from a in Article,
-  where: translated(Article, a.title, :fr) == "Elixir"
+```elixir
+iex> import Localize.Translate.QueryBuilder
+iex> import Ecto.Query
+iex> Repo.insert!(struct!(Article, title: "Elixir"))
+iex> query =
+...>   from a in Article,
+...>     where: translated(Article, a.title, :fr) == "Elixir",
+...>     select: a.title
+iex> Repo.all(query)
+["Elixir"]
 ```
 
 Compiles to (parameters shown inline):
@@ -263,8 +282,12 @@ Here `chain` stands for the array parameter, `ARRAY['fr']`, and `'en'` is the de
 **The whole record (presence check):**
 
 ```elixir
-from a in Article,
-  where: not is_nil(translated(Article, a, :es))
+iex> query =
+...>   from a in Article,
+...>     where: not is_nil(translated(Article, a, :es)),
+...>     select: a.title
+iex> Repo.all(query)
+["How to write a spell-checker"]
 ```
 
 This is the first locale in the chain whose translations are present, or `NULL`. A structured translation stores a missing locale as JSON `null`, which counts as absent, so plain `is_nil/1` works whether the JSONB was `{}` or `{"es": null}`.
@@ -272,16 +295,23 @@ This is the first locale in the chain whose translations are present, or `NULL`.
 **A fallback chain, literal or at runtime:**
 
 ```elixir
-from a in Article,
-  where: not is_nil(translated(Article, a.title, [:de, :es]))
-
-locale = MyAppWeb.Locale.current()
-
-from a in Article,
-  where: translated(Article, a.title, locale) == ^needle
+iex> needle = "Cómo escribir un corrector ortográfico"
+iex> query =
+...>   from a in Article,
+...>     where: translated(Article, a.title, [:de, :es]) == ^needle,
+...>     select: a.title
+iex> Repo.all(query)
+["How to write a spell-checker"]
+iex> locale = Localize.LanguageTag.new!("es-MX")
+iex> query =
+...>   from a in Article,
+...>     where: translated(Article, a.title, locale) == ^needle,
+...>     select: a.title
+iex> Repo.all(query)
+["How to write a spell-checker"]
 ```
 
-Both produce the SQL above with a longer locale array. A locale that is not valid, `nil` included, is left out of the array, so a locale taken from a request never raises.
+Both produce the SQL above with a longer locale array: `:de` is not one of the schema's locales and is left out, and `es-MX` walks `es-419` to `es`. A locale that is not valid, `nil` included, is left out of the array, so a locale taken from a request never raises.
 
 ### A default locale known only at runtime
 
@@ -297,9 +327,16 @@ use Localize.Translate,
 `translate/2,3` call it with the struct, as `MyApp.Sites.default_locale(article)`, so each record can answer for its own site. A query has no record, so it calls the function with `nil`; pass the site's language to the query instead:
 
 ```elixir
-from a in Article,
-  where: translated(Article, a.title, locale, default_locale: site.locale) == ^needle
+iex> site = %{locale: "es"}
+iex> query =
+...>   from a in Article,
+...>     where: a.title == "How to write a spell-checker",
+...>     select: translated(Article, a.title, :es, default_locale: site.locale)
+iex> Repo.all(query)
+["How to write a spell-checker"]
 ```
+
+With `default_locale: site.locale` the base columns are taken to be Spanish, so a Spanish read returns the base title; without the option the schema's `:en` default applies and the same query returns the Spanish translation, `"Cómo escribir un corrector ortográfico"`.
 
 When no default resolves, every locale is looked up in the translation container and the base column is only the final fallback. That is correct as long as the container never holds an entry for the locale the base columns are written in, so keep that text in the base columns. With a function default, `translations/1` generates an embed for every locale in `:locales`, because it cannot know the default at compile time, so end the changeset with `Localize.Translate.validate_translations/1`, which refuses text in the record's own default locale:
 
@@ -319,9 +356,14 @@ Changing a site's default language later leaves its base columns in the old lang
 When you want the translated value to come back loaded into a struct, alias it to the base column name:
 
 ```elixir
-from a in Article,
-  select: translated_as(Article, a.title, [:fr, :en]),
-  where: not is_nil(translated(Article, a.title, [:fr, :en]))
+iex> query =
+...>   from a in Article,
+...>     order_by: a.id,
+...>     select: %{a | title: translated_as(Article, a.title, :fr)}
+iex> query
+...> |> Repo.all()
+...> |> Enum.map(& &1.title)
+["Comment écrire un correcteur orthographique", "Elixir"]
 ```
 
 The `_as` wrapper turns the fragment into `... AS "title"`, which Ecto then loads into each `Article`'s `title` field without further conversion. Useful for listing pages where the rest of the row stays in the database default.
@@ -423,7 +465,7 @@ A reusable form partial that walks the locale list:
 </.simple_form>
 ```
 
-Driving the locale list off `__trans__(:locales)` means adding a locale is *only* a schema change — the form picks it up automatically. The `_:translates_` is `:title, :body` here, but the same partial works for any number of translatable fields by walking `__trans__(:fields)`.
+Driving the locale list off `__trans__(:locales)` means adding a locale is *only* a schema change — the form picks it up automatically. The `:translates` list is `[:title, :body]` here, but the same partial works for any number of translatable fields by walking `__trans__(:fields)`.
 
 ## Step 10 — Testing
 
@@ -463,7 +505,7 @@ test "embedded translations round-trip" do
 end
 ```
 
-These three tests give high coverage of the moving parts. The `Localize.Translate` test suite has fuller examples — see `test/localize/translate/query_builder_test.exs` for query-side scenarios and `test/localize/translate/translator_test.exs` for read-side.
+These three tests give high coverage of the moving parts. The `Localize.Translate` test suite has fuller examples — see `test/localize/translate/query_builder_test.exs` for query-side scenarios and `test/localize/translator_test.exs` for read-side.
 
 ## Operational considerations
 
@@ -471,12 +513,12 @@ These three tests give high coverage of the moving parts. The `Localize.Translat
 
 **Removing a locale.** Stop listing it in `:locales`, then optionally backfill: `UPDATE articles SET translations = translations - 'de'` strips that key from every row.
 
-**Renaming a translatable field.** This is the awkward case — the field name is embedded in the JSON keys. A renaming migration looks like:
+**Renaming a translatable field.** This is the awkward case — the field name is embedded in the JSON keys of every locale. A renaming migration runs one statement per locale; for `es`:
 
 ```sql
 UPDATE articles
 SET translations = jsonb_set(
-  translations - 'old_name' - 'old_name',
+  translations #- '{es,old_name}',
   '{es,new_name}',
   translations->'es'->'old_name'
 )
@@ -496,17 +538,37 @@ It's not difficult, but it's not free. Worth planning for at design time — fav
 **Locales validate.** Every locale you pass — in `:locales`, in `translate/N`, in `locale_chain/2` and its `:supported` option, in `QueryBuilder.translated/4` — is resolved by `Localize.LanguageTag.new/1` to its `resolved_locale_id`, the CLDR locale itself whatever locales Localize is configured for, and its parents come from `Localize.Locale.fallback_chain/2`. Atoms, strings, and `%Localize.LanguageTag{}` structs converge to the same `resolved_locale_id` atom, and locales are compared by that atom; a tag from `Localize.validate_locale/1` gives its `resolved_locale_id`, never the configured locale it matched. At runtime `translate/2,3` and `QueryBuilder.translated/4` leave an invalid locale out of the fallback chain rather than raise on it, so a locale taken from a request is safe to pass; `locale_chain/2` returns it as an error, and only `translate!/3` raises it.
 
 ```elixir
-{:ok, en_au} = Localize.LanguageTag.new("en-AU")
+defmodule MyApp.RegionalArticle do
+  use Ecto.Schema
 
-use Localize.Translate,
-  translates: [:title, :body],
-  locales: [:en, "en-AU", en_au, :es, :fr],
-  default_locale: :en
+  use Localize.Translate,
+    translates: [:title, :body],
+    locales: [:en, "en-AU", Localize.LanguageTag.new!("en-AU"), :es, :fr],
+    default_locale: :en
+
+  schema "articles" do
+    field :title, :string
+    field :body, :string
+    translations :translations
+  end
+end
 ```
 
-After validation and dedup, `__trans__(:locales)` is `[:en, :"en-AU", :es, :fr]`. The bare atom, the string, and the `LanguageTag` for the same locale collapse to one entry.
+After validation and dedup, the bare atom, the string, and the `LanguageTag` for the same locale collapse to one entry:
 
-Typos raise at compile time:
+```elixir
+iex> MyApp.RegionalArticle.__trans__(:locales)
+[:en, :"en-AU", :es, :fr]
+```
+
+A locale that does not resolve is refused:
+
+```elixir
+iex> Localize.Translate.locale_id(:englsh)
+{:error, %Localize.InvalidLocaleError{locale_id: "englsh"}}
+```
+
+So typos raise at compile time:
 
 ```elixir
 use Localize.Translate,
@@ -518,31 +580,36 @@ use Localize.Translate,
 **Fallbacks walk parents.** Any locale you pass to `translate/N` expands into a CLDR parent chain:
 
 ```elixir
-{:ok, tag} = Localize.LanguageTag.new("en-AU")
-
-# Tries :"en-AU", then :"en-001", then :en, falling back to the base column.
-Localize.Translate.translate(article, :title, tag)
+iex> tag = Localize.LanguageTag.new!("en-AU")
+iex> Localize.Translate.locale_chain(tag)
+{:ok, [:"en-AU", :"en-001", :en]}
+iex> Localize.Translate.translate(article, :title, tag)
+"How to write a spell-checker"
+iex> Localize.Translate.translate(article, :title, :"es-MX")
+"Cómo escribir un corrector ortográfico"
 ```
 
-This avoids needing to store an `en-AU` translation explicitly — the user's preferred regional locale degrades gracefully to the language-level one. The same walk happens for atom locales: `translate(article, :title, :"es-MX")` tries `:"es-MX"` → `:"es-419"` → `:es`.
+The `en-AU` read tries `:"en-AU"`, then `:"en-001"`, then `:en`, and ends at the base column. This avoids needing to store an `en-AU` translation explicitly — the user's preferred regional locale degrades gracefully to the language-level one. The same walk happens for atom locales: `:"es-MX"` tries `:"es-MX"` → `:"es-419"` → `:es`.
 
-**`translate/1` and `translate/2` (with a field name) default to `Localize.get_locale/0`.**
+**`translate/1` and `translate/2` (with a field name) default to `Localize.get_locale/0`.** Here the current locale `fr-CA` walks to `fr`:
 
 ```elixir
-Localize.with_locale("fr-CA", fn ->
-  Localize.Translate.translate(article, :title)  # walks :fr-CA → :fr
-end)
+iex> Localize.with_locale("fr-CA", fn -> Localize.Translate.translate(article, :title) end)
+"Comment écrire un correcteur orthographique"
 ```
 
 **`QueryBuilder` does the same walk in SQL, filtered to supported locales.**
 
 ```elixir
-import Localize.Translate.QueryBuilder
-
-{:ok, tag} = Localize.LanguageTag.new("es-419")
-
-from a in Article,
-  where: translated(Article, a.title, tag) == ^needle
+iex> tag = Localize.LanguageTag.new!("es-419")
+iex> Localize.Translate.locale_chain(tag, supported: Article.__trans__(:locales), default_locale: :en)
+{:ok, [:es]}
+iex> query =
+...>   from a in Article,
+...>     where: translated(Article, a.title, tag) == ^needle,
+...>     select: a.title
+iex> Repo.all(query)
+["How to write a spell-checker"]
 ```
 
 When the query is built, the tag is expanded to `[:"es-419", :es]`, filtered against the schema's declared `[:en, :es, :fr]`, and only `:es` reaches SQL, which keeps the locale array passed to the database minimal. The default locale is always kept, listed or not, and `translate/2,3` filter the chain the same way, so a read in memory and a query agree. A literal `:"es-419"` is expanded the same way.

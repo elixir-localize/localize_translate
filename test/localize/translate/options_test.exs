@@ -87,11 +87,11 @@ defmodule Localize.Translate.OptionsTest do
 
   describe "trans_store_options/1" do
     test "defaults to an empty list when the store is given as a bare module" do
-      assert Translate.trans_store_options(store: Embedded) == []
+      assert [] = Translate.trans_store_options(store: Embedded)
     end
 
     test "returns an empty list when no store is declared" do
-      assert Translate.trans_store_options([]) == []
+      assert [] = Translate.trans_store_options([])
     end
 
     test "returns the options from a {store, options} tuple" do
@@ -106,7 +106,7 @@ defmodule Localize.Translate.OptionsTest do
 
   describe "trans_locales/1" do
     test "returns nil when no locales are declared" do
-      assert Translate.trans_locales([]) == nil
+      assert is_nil(Translate.trans_locales([]))
     end
 
     test "normalises, deduplicates and sorts declared locales" do
@@ -159,7 +159,7 @@ defmodule Localize.Translate.OptionsTest do
 
   describe "trans_default_locale/1" do
     test "returns nil when none is declared" do
-      assert Translate.trans_default_locale([]) == nil
+      assert is_nil(Translate.trans_default_locale([]))
     end
 
     test "returns the declared default locale" do

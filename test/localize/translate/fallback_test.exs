@@ -290,7 +290,7 @@ defmodule Localize.Translate.FallbackTest do
     test "translate/3 returns nil rather than raising" do
       comment = struct!(Comment, comment: nil, transcriptions: %{"es" => %{"comment" => nil}})
 
-      assert Translate.translate(comment, :comment, :es) == nil
+      assert is_nil(Translate.translate(comment, :comment, :es))
     end
 
     test "a nil result does not halt a fallback chain early" do
@@ -306,7 +306,7 @@ defmodule Localize.Translate.FallbackTest do
     test "translate/2 leaves a nil field as nil" do
       comment = struct!(Comment, comment: nil, transcriptions: %{"es" => %{"comment" => nil}})
 
-      assert Translate.translate(comment, :es).comment == nil
+      assert is_nil(Translate.translate(comment, :es).comment)
     end
   end
 
@@ -317,7 +317,7 @@ defmodule Localize.Translate.FallbackTest do
         |> build()
         |> Map.put(:comments, nil)
 
-      assert Translate.translate(article, :es).comments == nil
+      assert is_nil(Translate.translate(article, :es).comments)
     end
   end
 
