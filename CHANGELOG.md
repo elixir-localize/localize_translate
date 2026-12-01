@@ -10,15 +10,15 @@
 
 ### Changed
 
-* Depends on localize 1.12, and a locale is the `resolved_locale_id` of its tag, so a tag from `Localize.validate_locale/1` is keyed by the locale itself, never the configured locale it matched.
+* Depends on localize 1.12. Every locale goes through `Localize.validate_locale/1` and is the `resolved_locale_id` of its tag, never the configured locale it matched.
 
 * An invalid locale error names a string or an atom as given (`"tlh"`, not `"\"tlh\""` or `":tlh"`), as `Localize.validate_locale/1` does.
 
 ### Fixed
 
-* Locales are stored under their CLDR locale id: `Store.Embedded.put_translation/5` resolves the locale (`"es_ES"` is written as `"es"`), `validate_translations/1` refuses a container key in any other form, and `SiblingResource` reads a `"pt_BR"` row as `pt`.
+* Locales are stored under their CLDR locale id: `Store.Embedded.put_translation/5` writes `"es"` for `"es_ES"` and `validate_translations/1` rewrites map container keys to it. Any key or sibling row is read as the locale its tag resolves to; two for one locale are refused.
 
-* A map container with atom keys, as a cast changeset holds it, is read by `translate/2,3`, and `Store.Embedded.locales/2` lists only keys reads find.
+* A map container with atom keys, as a cast changeset holds it, is read by `translate/2,3` and listed by `Store.Embedded.locales/2`.
 
 * A `translations/4` locale list is resolved to CLDR locales when the schema compiles, as `:locales` is, so `["es_MX"]` generates an `:"es-MX"` embed; `translate!/3` raises for a locale that resolves to the CLDR root `und`.
 

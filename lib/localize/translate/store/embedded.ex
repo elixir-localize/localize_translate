@@ -19,10 +19,11 @@ defmodule Localize.Translate.Store.Embedded do
   loaded from the database carries string keys while one built in Elixir may
   carry atoms.
 
-  A locale is stored and read under its CLDR locale id: `"es"`, never `"es_ES"`
-  or `"ES"`. `put_translation/5` resolves the locale it is given, so writing
-  `"es_ES"` stores `"es"`; a key in any other form is never read, is left out of
-  `locales/2`, and is refused by `Localize.Translate.validate_translations/1`.
+  A locale is stored under its CLDR locale id, the `resolved_locale_id` of the tag
+  `Localize.validate_locale/1` returns: `put_translation/5` writes `"es"` for
+  `"es_ES"`, and `Localize.Translate.validate_translations/1` changes a map
+  container's keys to those ids. Every key is read as the locale its tag resolves
+  to, so a key written elsewhere as `"ES"` or `"es_ES"` is read and listed as `es`.
 
   This store is queryable: `Localize.Translate.QueryBuilder` pushes predicates
   into SQL against the container column.
@@ -73,18 +74,39 @@ defmodule Localize.Translate.Store.Embedded do
     Map.fetch(all_translations, locale)
   end
 
+  # A map container is written under CLDR locale ids, so the id's own key is read
+  # first. A key written in another form, such as `"ES"` or `"es_ES"`, is found by
+  # validating each key and comparing the `resolved_locale_id` it resolves to.
   defp fetch_locale(all_translations, locale)
        when is_map(all_translations) and is_atom(locale) and not is_nil(locale) do
-    fetch_key(all_translations, Atom.to_string(locale), locale)
+    case fetch_key(all_translations, Atom.to_string(locale), locale) do
+      {:ok, _for_locale} = found -> found
+      :error -> fetch_resolved(all_translations, locale)
+    end
   end
 
   defp fetch_locale(all_translations, locale)
        when is_map(all_translations) and is_binary(locale) do
-    fetch_key(all_translations, locale, to_existing_atom(locale))
+    case Localize.Translate.Locale.normalise(locale) do
+      {:ok, locale_id} -> fetch_locale(all_translations, locale_id)
+      {:error, _exception} -> :error
+    end
   end
 
   defp fetch_locale(_all_translations, _locale) do
     :error
+  end
+
+  defp fetch_resolved(all_translations, locale_id) do
+    Enum.find_value(all_translations, :error, fn {key, for_locale} ->
+      if resolves_to?(key, locale_id) do
+        {:ok, for_locale}
+      end
+    end)
+  end
+
+  defp resolves_to?(key, locale_id) do
+    match?({:ok, ^locale_id}, Localize.Translate.Locale.normalise(key))
   end
 
   defp fetch_field(%{__struct__: _} = for_locale, field) when is_binary(field) do
@@ -212,14 +234,12 @@ defmodule Localize.Translate.Store.Embedded do
     []
   end
 
-  # A key reads are able to find is its own CLDR locale id: one in any other form,
-  # such as "es_ES", is never looked up, and `validate_translations/1` refuses it.
-  # `Localize.Translate.Locale.stored_key/1` validates the key and compares tags; a
-  # key that is not a valid locale is left out.
+  # Each key is validated and listed as the CLDR locale id it resolves to, so `"ES"`
+  # and `"es"` are one locale; a key that is not a valid locale is left out.
   defp readable_locale(key) do
-    case Localize.Translate.Locale.stored_key(key) do
-      {:ok, locale_id, true} -> [locale_id]
-      _other_form_or_error -> []
+    case Localize.Translate.Locale.normalise(key) do
+      {:ok, locale_id} -> [locale_id]
+      {:error, _exception} -> []
     end
   end
 

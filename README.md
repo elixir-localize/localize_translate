@@ -184,7 +184,7 @@ iex> MyApp.Repo.all(query)
 
 A single field is read through a fallback chain, the whole struct (and its translatable embeds and associations) is translated at once, a locale with no translation falls back to the base column, and a query filters on the translated value in SQL.
 
-Each locale is resolved by `Localize.LanguageTag.new/1` to the CLDR locale it names, whatever locales Localize is configured for, so atoms (`:en`), strings (`"en"`) and `Localize.LanguageTag` structs are all accepted. Fallback chains follow CLDR parent locales automatically:
+Each locale goes through `Localize.validate_locale/1` and is the CLDR locale its tag resolves to (its `resolved_locale_id`), whatever locales Localize is configured for, so atoms (`:en`), strings (`"en"`) and `Localize.LanguageTag` structs are all accepted. Fallback chains follow CLDR parent locales automatically:
 
 ```elixir
 iex> Localize.Translate.locale_chain(Localize.LanguageTag.new!("en-AU"))

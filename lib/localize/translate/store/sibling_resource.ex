@@ -78,10 +78,12 @@ defmodule Localize.Translate.Store.SiblingResource do
   Reads therefore delegate to the embedded store, which already knows how to
   answer from that shape.
 
-  Each row's locale is resolved to the CLDR locale id reads look it up under, so a
-  row stored as `"pt-BR"` or `"es_ES"` is read as `pt` or `es`. Where two rows
-  resolve to the same locale, the row stored under the locale id itself wins. A row
-  whose locale is not valid can be read under no locale, and is left out.
+  Each row's locale goes through `Localize.validate_locale/1` and is read under its
+  tag's `resolved_locale_id`, so a row stored as `"pt-BR"` or `"es_ES"` is read as
+  `pt` or `es`. Two rows that resolve to the same locale are an error from
+  `c:Localize.Translate.Store.load_translations/2`, so `translate/2,3` read the base
+  values. A row whose locale is not valid can be read under no locale, and is left
+  out.
 
   The container is virtual, so there is no column for SQL to read: the store is
   not queryable, and `Localize.Translate.QueryBuilder` refuses a query on a
@@ -111,11 +113,11 @@ defmodule Localize.Translate.Store.SiblingResource do
 
   @impl Localize.Translate.Store
   def load_translations(%{__struct__: module} = subject, options) do
-    with {:ok, configuration} <- configuration(subject, options),
-         {:ok, rows} <- fetch_rows(configuration) do
-      fields = module.__trans__(:fields)
-      container = build_container(rows, fields, configuration.locale_field)
+    fields = module.__trans__(:fields)
 
+    with {:ok, configuration} <- configuration(subject, options),
+         {:ok, rows} <- fetch_rows(configuration),
+         {:ok, container} <- build_container(rows, fields, configuration.locale_field) do
       {:ok, put_container(subject, module, container)}
     end
   end
@@ -233,27 +235,44 @@ defmodule Localize.Translate.Store.SiblingResource do
   end
 
   # Reshape the sibling rows into the container map the embedded store reads, keyed
-  # by each row's CLDR locale id. Where two rows resolve to one id, the row stored
-  # under the id itself is put last, so it wins. A row whose locale is not valid
-  # could not be read under any locale, and is left out.
+  # by the CLDR locale id each row's locale resolves to. A row whose locale is not
+  # valid could not be read under any locale, and is left out. Two rows whose locales
+  # resolve to one CLDR locale id are an error, as two keys for one locale are in a
+  # map container, and `translate/2,3` fall back to the base values.
   defp build_container(rows, fields, locale_field) do
     rows
     |> Enum.flat_map(&container_entry(&1, fields, locale_field))
-    |> Enum.sort_by(fn {_key, canonical?, _values} -> canonical? end)
-    |> Map.new(fn {key, _canonical?, values} -> {key, values} end)
+    |> Enum.reduce_while({:ok, %{}}, &put_entry/2)
+    |> finish_container()
   end
 
   defp container_entry(row, fields, locale_field) do
     locale = Map.get(row, locale_field)
 
-    case Localize.Translate.Locale.stored_key(locale) do
-      {:ok, locale_id, canonical?} ->
+    case Localize.Translate.Locale.normalise(locale) do
+      {:ok, locale_id} ->
         values = Map.new(fields, fn field -> {Atom.to_string(field), Map.get(row, field)} end)
-        [{Atom.to_string(locale_id), canonical?, values}]
+        [{locale_id, values}]
 
       {:error, _exception} ->
         []
     end
+  end
+
+  defp put_entry({locale_id, values}, {:ok, entries}) do
+    if Map.has_key?(entries, locale_id) do
+      {:halt, configuration_error("found more than one row for the locale #{locale_id}")}
+    else
+      {:cont, {:ok, Map.put(entries, locale_id, values)}}
+    end
+  end
+
+  defp finish_container({:ok, entries}) do
+    {:ok, Map.new(entries, fn {locale_id, values} -> {Atom.to_string(locale_id), values} end)}
+  end
+
+  defp finish_container({:error, _exception} = error) do
+    error
   end
 
   defp put_container(subject, module, container) do

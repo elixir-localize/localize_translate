@@ -154,13 +154,23 @@ defmodule Localize.Translate.Store.EmbeddedTest do
       assert Enum.sort(Embedded.locales(article, [])) == [:es, :"fr-CA"]
     end
 
-    test "leaves out keys that are not a CLDR locale id, which no read finds" do
+    test "lists each key as the CLDR locale id its tag resolves to" do
       article =
         struct!(Article,
           translations: %{"es_ES" => %{}, "FR" => %{}, "pt-br" => %{}, "de" => %{}}
         )
 
-      assert Embedded.locales(article, []) == [:de]
+      assert Enum.sort(Embedded.locales(article, [])) == [:de, :es, :fr, :pt]
+    end
+
+    test "reads a key in another spelling under the CLDR locale id it resolves to" do
+      translations = %{"ES" => %{"title" => "Título"}, "FR" => %{"title" => "Titre"}}
+      article = struct!(Article, title: "Title", translations: translations)
+
+      assert Localize.Translate.translate(article, :title, :es) == "Título"
+      assert Localize.Translate.translate(article, :title, "es-MX") == "Título"
+      assert Localize.Translate.translate(article, :title, :fr) == "Titre"
+      assert Localize.Translate.translate(article, :title, :de) == "Title"
     end
 
     test "compares keys in every spelling of a locale as tags, and skips invalid keys" do

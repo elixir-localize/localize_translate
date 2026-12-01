@@ -159,20 +159,17 @@ defmodule Localize.Translate.Store.SiblingResourceTest do
       assert Enum.sort(SiblingResource.locales(loaded, [])) == [:es, :fr]
     end
 
-    test "give way to the row stored under the locale id itself", %{page: page} do
+    test "are refused when two resolve to one locale, and the base values are read",
+         %{page: page} do
       Repo.insert!(
         struct!(PageTranslation, page_id: page.id, locale: "es_ES", title: "Otro título")
       )
 
-      Repo.insert!(
-        struct!(PageTranslation, page_id: page.id, locale: "ES", title: "Tercer título")
-      )
+      assert {:error, %ArgumentError{message: message}} =
+               SiblingResource.load_translations(page, store_options())
 
-      Repo.insert!(
-        struct!(PageTranslation, page_id: page.id, locale: "es-ES", title: "Cuarto título")
-      )
-
-      assert Translate.translate(page, :title, :es) == "Título"
+      assert message =~ "found more than one row for the locale es"
+      assert Translate.translate(page, :title, :es) == page.title
     end
 
     test "are left out when the locale is not valid", %{page: page} do

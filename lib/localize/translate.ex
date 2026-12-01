@@ -35,11 +35,11 @@ defmodule Localize.Translate do
   * **All locale inputs validate.** Atoms (`:en`), strings (`"en"`), and
     `%Localize.LanguageTag{}` structs are accepted anywhere a locale is expected — in
     `:locales`, `translate/N`, `locale_chain/2` and `QueryBuilder.translated/4`. Each
-    value is resolved by `Localize.LanguageTag.new/1` to its `resolved_locale_id` atom,
-    and locales are compared by that atom, so `"pt-br"`, `"pt_BR"` and `:pt` are one
+    value goes through `Localize.validate_locale/1`, its tag's `resolved_locale_id` is
+    the locale, and locales are compared by that atom, so `"pt-br"`, `"pt_BR"` and `:pt` are one
     locale. That is the locale itself, whatever locales Localize is configured for: a
-    tag from `Localize.validate_locale/1` gives its `resolved_locale_id`, never the
-    configured locale it matched. An invalid locale never raises at runtime:
+    tag gives its `resolved_locale_id`, never the configured locale it matched (its
+    `matched_locale_id`). An invalid locale never raises at runtime:
     `translate/2,3` and `QueryBuilder.translated/4` leave it out of the fallback chain,
     so it resolves to the next locale or the base value, `locale_chain/2` returns it as
     an error, and only `translate!/3` raises it. An invalid locale in the `:locales`
@@ -1246,10 +1246,11 @@ defmodule Localize.Translate do
 
   ### Returns
 
-  * The changeset, with an error on the container field when the record's translations
-    hold text for its default locale, or, for a map container, for a locale that is not
-    valid or not in the schema's `:locales`, or under a key that is not its CLDR locale
-    id (`"es_ES"` or `"FR"` where reads look up `"es"` and `"fr"`). A changeset for a
+  * The changeset, with a map container's keys changed to the CLDR locale ids they
+    resolve to (`"ES"` and `"es_ES"` are stored as `"es"`, the key reads look up), and
+    with an error on the container field when the record's translations hold text for
+    its default locale, or, for a map container, for a locale that is not valid or not
+    in the schema's `:locales`, or for one locale under two keys. A changeset for a
     schema that does not use `Localize.Translate` is returned unchanged.
 
   ### Examples
@@ -1289,39 +1290,89 @@ defmodule Localize.Translate do
   end
 
   defp check_container(changeset, module, container, translations, default_locale) do
-    locales = held_locales(translations, module.__trans__(:fields))
+    case rekey_container(translations) do
+      {:ok, rekeyed} ->
+        locales = held_locales(rekeyed, module.__trans__(:fields))
+        message = container_error(locales, default_locale, module.__trans__(:locales))
 
-    case container_error(locales, default_locale, module.__trans__(:locales)) do
-      nil ->
         changeset
+        |> put_rekeyed(container, rekeyed)
+        |> add_container_error(container, message)
 
-      message ->
-        Ecto.Changeset.add_error(changeset, container, message, validation: :translations)
+      {:error, message} ->
+        add_container_error(changeset, container, message)
     end
+  end
+
+  # A map container is stored under the CLDR locale ids its keys resolve to, so `"ES"`,
+  # `"es_ES"` and `"es-ES"` are each stored as `"es"`, the key reads look up. Two keys
+  # that resolve to one locale are refused. A key that is not a valid locale is kept
+  # as it is, for `container_error/3` to refuse when it holds text. A generated
+  # translations schema has one embed per CLDR locale id already.
+  defp rekey_container(translations) when is_map(translations) and not is_struct(translations) do
+    translations
+    |> Enum.reduce_while({:ok, %{}, MapSet.new()}, &rekey_entry/2)
+    |> finish_rekey()
+  end
+
+  defp rekey_container(translations) do
+    {:ok, translations}
+  end
+
+  defp rekey_entry({key, values}, {:ok, rekeyed, seen}) do
+    case Localize.Translate.Locale.normalise(key) do
+      {:ok, locale_id} -> rekey_locale(locale_id, values, rekeyed, seen)
+      {:error, _exception} -> {:cont, {:ok, Map.put(rekeyed, key, values), seen}}
+    end
+  end
+
+  defp rekey_locale(locale_id, values, rekeyed, seen) do
+    if MapSet.member?(seen, locale_id) do
+      {:halt, {:error, "holds translations for #{locale_id} under more than one key"}}
+    else
+      rekeyed = Map.put(rekeyed, Atom.to_string(locale_id), values)
+      {:cont, {:ok, rekeyed, MapSet.put(seen, locale_id)}}
+    end
+  end
+
+  defp finish_rekey({:ok, rekeyed, _seen}) do
+    {:ok, rekeyed}
+  end
+
+  defp finish_rekey({:error, _message} = error) do
+    error
+  end
+
+  defp put_rekeyed(changeset, container, rekeyed)
+       when is_map(rekeyed) and not is_struct(rekeyed) do
+    Ecto.Changeset.put_change(changeset, container, rekeyed)
+  end
+
+  defp put_rekeyed(changeset, _container, _rekeyed) do
+    changeset
+  end
+
+  defp add_container_error(changeset, _container, nil) do
+    changeset
+  end
+
+  defp add_container_error(changeset, container, message) do
+    Ecto.Changeset.add_error(changeset, container, message, validation: :translations)
   end
 
   defp container_error(locales, default_locale, supported) do
     Enum.find_value(locales, fn locale ->
-      case Localize.Translate.Locale.stored_key(locale) do
-        {:ok, ^default_locale, _canonical?} ->
+      case Localize.Translate.Locale.normalise(locale) do
+        {:ok, ^default_locale} ->
           "holds a translation for #{default_locale}, the default locale, whose text belongs in the base fields"
 
-        {:ok, locale_id, true} ->
+        {:ok, locale_id} ->
           unsupported_error(locale_id, supported)
-
-        {:ok, locale_id, false} ->
-          key_error(locale, locale_id)
 
         {:error, _exception} ->
           "holds translations for #{inspect(locale)}, which is not a valid locale"
       end
     end)
-  end
-
-  # Reads look a locale up under its CLDR locale id, so a key in any other form, such
-  # as "es_ES" or "FR", holds translations no read finds.
-  defp key_error(locale, locale_id) do
-    "holds translations under #{inspect(locale)}, which no read finds: store them under #{inspect(Atom.to_string(locale_id))}"
   end
 
   defp unsupported_error(locale_id, supported) when is_list(supported) do

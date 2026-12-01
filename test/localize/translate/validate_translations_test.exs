@@ -161,7 +161,24 @@ defmodule Localize.Translate.ValidateTranslationsTest do
       assert is_nil(check.(%{"es" => %{"title" => "Hola"}, "fr_CA" => %{"title" => nil}}))
     end
 
-    test "refuses a key that is not its CLDR locale id, which no read finds" do
+    test "stores every key under the CLDR locale id its tag resolves to" do
+      validate = fn translations ->
+        struct!(LiteralNote)
+        |> change(translations: translations)
+        |> Translate.validate_translations()
+      end
+
+      for key <- ["es", :es, "es_ES", "ES", "es-ES", :"es-ES"] do
+        changeset = validate.(%{key => %{"title" => "Hola"}})
+
+        assert is_nil(translations_error(changeset)), inspect(key)
+
+        assert get_change(changeset, :translations) == %{"es" => %{"title" => "Hola"}},
+               inspect(key)
+      end
+    end
+
+    test "refuses a key that is not a valid locale, and one locale under two keys" do
       check = fn translations ->
         struct!(LiteralNote)
         |> change(translations: translations)
@@ -169,16 +186,12 @@ defmodule Localize.Translate.ValidateTranslationsTest do
         |> translations_error()
       end
 
-      for key <- ["es_ES", "ES", "es-ES", :"es-ES"] do
-        assert check.(%{key => %{"title" => "Hola"}}) =~ ~s(store them under "es"), inspect(key)
-      end
-
       for key <- ["not a locale", "tlh", ""] do
         assert check.(%{key => %{"title" => "Hola"}}) =~ "not a valid locale", inspect(key)
       end
 
-      assert is_nil(check.(%{"es" => %{"title" => "Hola"}}))
-      assert is_nil(check.(%{es: %{title: "Hola"}}))
+      duplicate = %{"es" => %{"title" => "Hola"}, "es_ES" => %{"title" => "Buenas"}}
+      assert check.(duplicate) =~ "holds translations for es under more than one key"
     end
   end
 

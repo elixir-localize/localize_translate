@@ -47,28 +47,28 @@ defmodule Localize.Translate.LocaleTest do
     end
   end
 
-  describe "stored_key/1" do
-    test "a key is canonical only when its tag asks for its id's subtags, written as the id" do
-      for {key, locale_id, canonical?} <- [
-            {"es", :es, true},
-            {:es, :es, true},
-            {"fr-CA", :"fr-CA", true},
-            {:"fr-CA", :"fr-CA", true},
-            {"es-ES", :es, false},
-            {:"es-ES", :es, false},
-            {"es_ES", :es, false},
-            {"ES", :es, false},
-            {"en-US", :en, false},
-            {"zh-TW", :"zh-Hant", false},
-            {"iw", :he, false}
+  describe "normalise/1 for a stored key" do
+    test "resolves every spelling of a locale to the resolved_locale_id of its tag" do
+      for {key, locale_id} <- [
+            {"es", :es},
+            {:es, :es},
+            {"fr-CA", :"fr-CA"},
+            {:"fr-CA", :"fr-CA"},
+            {"es-ES", :es},
+            {:"es-ES", :es},
+            {"es_ES", :es},
+            {"ES", :es},
+            {"en-US", :en},
+            {"zh-TW", :"zh-Hant"},
+            {"iw", :he}
           ] do
-        assert Locale.stored_key(key) == {:ok, locale_id, canonical?}, inspect(key)
+        assert Locale.normalise(key) == {:ok, locale_id}, inspect(key)
       end
     end
 
     test "a key that is not a valid locale is an error, never a raise" do
       for key <- ["not a locale", "", "tlh", :tlh, :"", nil, 42, %{}, ["es"]] do
-        assert {:error, %Localize.InvalidLocaleError{}} = Locale.stored_key(key), inspect(key)
+        assert {:error, %Localize.InvalidLocaleError{}} = Locale.normalise(key), inspect(key)
       end
     end
   end
