@@ -1,7 +1,5 @@
 # Status
 
-**Status:** active, 2026-11-30
-
-**Blocked on:** localize ~> 1.12
+**Status:** active, 2026-12-07
 
 Under development; functional work is tracked in `TODO.md` and designed in `plans/`.
